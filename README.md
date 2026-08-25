@@ -2,114 +2,420 @@
 
 > **An Agentic NOC for Explainable Network and System Diagnosis**
 
+InfraPilot is a lightweight implementation of an **Agentic Network Operations Center (NOC)** that automates infrastructure diagnosis using structured evidence and multi-agent AI reasoning.
 
-InfraPilot is a lightweight implementation of an Agentic Network Operations Center (NOC) that automates infrastructure diagnostics using evidence-driven AI reasoning. Instead of presenting raw probe results, the system collects diagnostic evidence, analyzes it using specialized AI agents, and produces transparent root-cause explanations with evidence-based confidence scores and remediation recommendations.
+Instead of exposing raw diagnostic probe results, InfraPilot collects infrastructure evidence, analyzes it through specialized **LangGraph agents**, correlates the findings, and produces **explainable root-cause hypotheses, confidence scores, and remediation recommendations**.
 
----
-
-## Architecture
-
-```text
-                    ┌────────────────────┐
-                    │     React UI       │
-                    └─────────┬──────────┘
-                              │
-                              ▼
-                    ┌────────────────────┐
-                    │     Fast API       │
-                    └─────────┬──────────┘
-                              │
-                              ▼
-                    ┌────────────────────┐
-                    │ Python Diagnostics │
-                    │      Engine        │
-                    └─────────┬──────────┘
-                              │
-                              ▼
-                    ┌────────────────────┐
-                    │   Redis Streams    │
-                    └─────────┬──────────┘
-                              │
-                              ▼
-                    ┌────────────────────┐
-                    │ LangGraph AI Agents│
-                    └─────────┬──────────┘
-                              │
-                              ▼
-                    ┌────────────────────┐
-                    │   PostgreSQL DB    │
-                    └────────────────────┘
-```
+The system is designed as an **evidence-driven and traceable diagnostic pipeline**. AI agents reason over collected evidence rather than directly executing infrastructure diagnostics.
 
 ---
 
-## Workflow
+## 1. Overview
+
+Traditional infrastructure monitoring systems often provide metrics, logs, alerts, and probe results but leave the final diagnosis to an operator.
+
+InfraPilot introduces an AI reasoning layer between infrastructure evidence and the operator.
 
 ```text
-Run Diagnosis
-      │
-      ▼
-Python Diagnostics Engine
-      │
-Collect Structured Evidence
-      │
-      ▼
+Infrastructure
+     │
+     ▼
+Diagnostic Probes
+     │
+     ▼
+Structured Evidence
+     │
+     ▼
 Redis Streams
-      │
-      ▼
-LangGraph AI Agents
-      │
-      ▼
-FastAPI Orchestrator
-      │
-      ▼
+     │
+     ▼
+LangGraph Reasoning Layer
+     │
+     ├── Network Analysis
+     ├── System Analysis
+     ├── Application Analysis
+     ├── Evidence Correlation
+     └── Supervisor
+     │
+     ▼
+Diagnostic Result
+     │
+     ▼
+FastAPI Backend
+     │
+     ▼
 React Dashboard
 ```
 
-The AI agents reason over collected evidence rather than executing diagnostics directly, making every diagnosis transparent, traceable, and explainable.
+The architecture separates **evidence collection**, **AI reasoning**, **API orchestration**, and **presentation**, allowing each component to evolve independently.
 
 ---
 
-## Features
-
-- Modular Python diagnostics engine for network, application, system, and observability monitoring.
-- Standardized structured evidence model shared across all probes.
-- Asynchronous event-driven architecture using Redis Streams.
-- Multi-agent AI reasoning with LangGraph.
-- Explainable diagnosis with evidence-backed confidence scoring.
-- Multiple ranked diagnostic hypotheses.
-- Human-in-the-loop approval workflow for sensitive remediation actions.
-- Real-time dashboard using React, Spring Boot, and WebSockets.
-- Dockerized development environment.
-
----
-
-## Technology Stack
-
-| Layer | Technology |
-|--------|------------|
-| Frontend | React |
-| Backend | FastAPI |
-| Diagnostics Engine | Python (`asyncio`) |
-| AI Reasoning | LangGraph |
-| Messaging | Redis Streams |
-| Database | PostgreSQL |
-| Real-Time Communication | WebSocket (STOMP) |
-| Containerization | Docker |
-
----
-
-## Repository Structure
+# 2. Architecture
 
 ```text
+                         ┌──────────────────────┐
+                         │      React UI        │
+                         │   Diagnostic Portal  │
+                         └──────────┬───────────┘
+                                    │
+                                    │ HTTP / WebSocket
+                                    ▼
+                         ┌──────────────────────┐
+                         │      FastAPI         │
+                         │  Backend / API Layer │
+                         └──────────┬───────────┘
+                                    │
+                                    │
+                                    ▼
+                         ┌──────────────────────┐
+                         │ Python Diagnostics   │
+                         │       Engine         │
+                         └──────────┬───────────┘
+                                    │
+                                    │ Structured Evidence
+                                    ▼
+                         ┌──────────────────────┐
+                         │    Redis Streams     │
+                         │   Event Transport    │
+                         └──────────┬───────────┘
+                                    │
+                                    │ Evidence Events
+                                    ▼
+                         ┌──────────────────────┐
+                         │ LangGraph Reasoning  │
+                         │       Layer          │
+                         ├──────────────────────┤
+                         │ Network Agent        │
+                         │ System Agent         │
+                         │ Application Agent    │
+                         │ Evidence Agent       │
+                         │ Supervisor Agent     │
+                         └──────────┬───────────┘
+                                    │
+                                    │ Diagnostic Result
+                                    ▼
+                         ┌──────────────────────┐
+                         │     PostgreSQL       │
+                         │ Persistence / Audit  │
+                         └──────────────────────┘
+```
 
+### Component Responsibilities
+
+| Component              | Responsibility                                                                               |
+| ---------------------- | -------------------------------------------------------------------------------------------- |
+| **React**              | Provides the operator dashboard and visualization                                            |
+| **FastAPI**            | Handles API requests, orchestration, authentication, and communication with backend services |
+| **Diagnostics Engine** | Executes infrastructure probes and generates structured evidence                             |
+| **Redis Streams**      | Provides asynchronous event-based communication between diagnostics and reasoning services   |
+| **LangGraph**          | Orchestrates specialized reasoning agents                                                    |
+| **PostgreSQL**         | Stores users, diagnostic results, hypotheses, recommendations, and persistent history        |
+| **WebSocket**          | Enables real-time diagnostic/result updates                                                  |
+| **Docker**             | Provides reproducible local development and service deployment                               |
+
+---
+
+# 3. Diagnostic Workflow
+
+A typical diagnosis follows this pipeline:
+
+```text
+User
+ │
+ │ Start Diagnosis
+ ▼
+FastAPI
+ │
+ ▼
+Diagnostics Engine
+ │
+ ├── Network Probes
+ ├── Application Probes
+ ├── System Probes
+ └── Observability Probes
+ │
+ ▼
+Structured Evidence
+ │
+ ▼
+Redis Stream
+ │
+ ▼
+Redis Consumer
+ │
+ ▼
+LangGraph Workflow
+ │
+ ├── Network Agent
+ ├── System Agent
+ ├── Application Agent
+ ├── Evidence Agent
+ └── Supervisor Agent
+ │
+ ▼
+Correlated Diagnostic Findings
+ │
+ ▼
+Ranked Root-Cause Hypotheses
+ │
+ ▼
+Confidence Assessment
+ │
+ ▼
+Recommendations
+ │
+ ▼
+PostgreSQL
+ │
+ ▼
+FastAPI
+ │
+ ▼
+React Dashboard
+```
+
+The important design principle is:
+
+> **Diagnostics collect evidence; AI agents reason over evidence.**
+
+The AI reasoning layer does not directly perform network or system probes. This separation makes the diagnostic process more **controlled, testable, reproducible, and explainable**.
+
+---
+
+# 4. Evidence-Driven AI Reasoning
+
+InfraPilot uses a standardized evidence model so that different diagnostic probes can communicate with the reasoning layer in a consistent format.
+
+A diagnostic observation can contain information such as:
+
+```text
+Evidence
+├── source
+├── category
+├── target
+├── metric
+├── observed value
+├── expected value
+├── status
+├── severity
+├── timestamp
+└── metadata
+```
+
+For example:
+
+```text
+Source: Network Probe
+Category: Connectivity
+Target: api.example.com
+Metric: TCP Connection
+Observed: Connection Timeout
+Expected: Successful Connection
+Status: Failure
+Severity: High
+```
+
+This structured evidence is published to Redis Streams and consumed by the AI reasoning service.
+
+---
+
+# 5. LangGraph AI Reasoning Layer
+
+The reasoning layer uses **LangGraph** to coordinate specialized agents.
+
+```text
+                  ┌─────────────────┐
+                  │ Evidence Input  │
+                  └────────┬────────┘
+                           │
+                           ▼
+                ┌─────────────────────┐
+                │   Supervisor Agent  │
+                └─────────┬───────────┘
+                          │
+             ┌────────────┼────────────┐
+             ▼            ▼            ▼
+       ┌──────────┐ ┌──────────┐ ┌──────────────┐
+       │ Network  │ │  System  │ │ Application  │
+       │  Agent   │ │  Agent   │ │    Agent     │
+       └─────┬────┘ └─────┬────┘ └──────┬───────┘
+             │            │             │
+             └────────────┼─────────────┘
+                          ▼
+                ┌─────────────────────┐
+                │  Evidence Agent     │
+                │ Correlation/Validate│
+                └─────────┬───────────┘
+                          │
+                          ▼
+                ┌─────────────────────┐
+                │ Supervisor / Final   │
+                │ Diagnostic Result    │
+                └─────────────────────┘
+```
+
+### Specialized Agents
+
+#### Network Agent
+
+Analyzes evidence related to:
+
+* Ping
+* DNS resolution
+* TCP connectivity
+* Network latency
+* Connection failures
+
+#### System Agent
+
+Analyzes:
+
+* CPU utilization
+* Memory utilization
+* Disk utilization
+* Resource saturation
+
+#### Application Agent
+
+Analyzes:
+
+* HTTP health checks
+* Application availability
+* Response failures
+* SSL/TLS certificate issues
+
+#### Evidence Agent
+
+Correlates observations from multiple diagnostic domains and validates whether the available evidence supports a hypothesis.
+
+#### Supervisor Agent
+
+Coordinates the reasoning workflow and produces the final diagnostic result containing ranked hypotheses and confidence information.
+
+---
+
+# 6. Current AI Reasoning Model
+
+The current reasoning pipeline is designed to be **deterministic and evidence-backed**.
+
+The system focuses on:
+
+1. Receiving structured evidence.
+2. Routing evidence to specialized agents.
+3. Analyzing domain-specific observations.
+4. Correlating findings across agents.
+5. Generating diagnostic hypotheses.
+6. Assigning evidence-based confidence.
+7. Producing an explainable final result.
+
+Cloud LLM integration can be added as an additional reasoning capability without changing the overall evidence pipeline.
+
+---
+
+# 7. Diagnostic Coverage
+
+## Network
+
+* Ping / ICMP reachability
+* DNS resolution
+* TCP port connectivity
+
+## Application
+
+* HTTP health checks
+* HTTP response validation
+* SSL/TLS certificate validation
+
+## System
+
+* CPU utilization
+* Memory utilization
+* Disk utilization
+
+## Observability
+
+* Service health
+* Log monitoring
+
+The diagnostic engine is designed to be modular, allowing additional probes to be added without modifying the AI reasoning architecture.
+
+---
+
+# 8. Features
+
+### Diagnostic Engine
+
+* Modular Python-based diagnostic probes
+* Asynchronous execution using `asyncio`
+* Network, application, system, and observability diagnostics
+* Standardized evidence generation
+
+### Event-Driven Architecture
+
+* Redis Streams for asynchronous evidence transport
+* Decoupled diagnostics and reasoning services
+* Consumer-based processing model
+
+### AI Reasoning
+
+* LangGraph-based multi-agent workflow
+* Specialized domain agents
+* Evidence correlation
+* Ranked diagnostic hypotheses
+* Evidence-backed confidence scoring
+* Explainable diagnostic results
+
+### Backend
+
+* FastAPI REST API
+* Diagnostic orchestration
+* Result retrieval
+* PostgreSQL persistence
+* WebSocket support for real-time updates
+
+### Frontend
+
+* React-based operator dashboard
+* Diagnostic execution interface
+* Evidence visualization
+* Root-cause hypothesis presentation
+* Confidence and recommendation display
+
+### Development
+
+* Dockerized infrastructure
+* Modular service architecture
+* Unit and integration testing
+
+---
+
+# 9. Technology Stack
+
+| Layer                   | Technology        |
+| ----------------------- | ----------------- |
+| Frontend                | React             |
+| Backend / API           | FastAPI           |
+| Diagnostics Engine      | Python, `asyncio` |
+| AI Reasoning            | LangGraph         |
+| Messaging               | Redis Streams     |
+| Database                | PostgreSQL        |
+| Real-Time Communication | WebSocket         |
+| Containerization        | Docker            |
+| API Documentation       | OpenAPI / Swagger |
+
+---
+
+# 10. Repository Structure
+
+```text
 InfraPilot/
 │
-├── ai-reasoning/                  # AI reasoning service
+├── ai-reasoning/
 │   ├── src/
 │   │   ├── graph/
-│   │   │   ├── workflow.py        # LangGraph workflow
-│   │   │   ├── state.py           # Shared graph state
+│   │   │   ├── workflow.py
+│   │   │   ├── state.py
 │   │   │   └── nodes/
 │   │   │       ├── network_agent.py
 │   │   │       ├── system_agent.py
@@ -117,11 +423,18 @@ InfraPilot/
 │   │   │       ├── evidence_agent.py
 │   │   │       └── supervisor_agent.py
 │   │   │
+│   │   ├── core/
+│   │   │   └── config.py
+│   │   │
 │   │   ├── llm/
-│   │   │   └── client.py          # Cloud LLM API connection
+│   │   │   └── client.py
+│   │   │
+│   │   ├── persistence/
+│   │   │   ├── db.py
+│   │   │   └── repository.py
 │   │   │
 │   │   ├── consumers/
-│   │   │   └── redis_consumer.py  # Reads evidence from Redis Streams
+│   │   │   └── redis_consumer.py
 │   │   │
 │   │   └── main.py
 │   │
@@ -131,19 +444,21 @@ InfraPilot/
 │   ├── Dockerfile
 │   └── README.md
 │
-├── backend-orchestration/         # FastAPI backend
+├── backend-orchestration/
 │   ├── src/
-│   │   ├── main.py
-│   │   ├── routes/
-│   │   │   ├── diagnosis.py
-│   │   │   └── results.py
+│   │   ├── api/
+│   │   ├── core/
+│   │   ├── models/
+│   │   ├── schemas/
 │   │   ├── services/
-│   │   │   ├── diagnosis_service.py
-│   │   │   └── redis_service.py
-│   │   └── models/
+│   │   ├── websocket/
+│   │   ├── __init__.py
+│   │   └── main.py
 │   │
-│   ├── requirements.txt
+│   ├── .env
+│   ├── diagnostics-engine-requirements.txt
 │   ├── Dockerfile
+│   ├── requirements.txt
 │   └── README.md
 │
 ├── diagnostics-engine/
@@ -160,7 +475,7 @@ InfraPilot/
 │   ├── requirements.txt
 │   └── README.md
 │
-├── frontend/                      # React dashboard
+├── frontend/
 │   ├── src/
 │   │   ├── components/
 │   │   ├── pages/
@@ -169,73 +484,56 @@ InfraPilot/
 │   └── ...
 │
 ├── docs/
-│   ├── architecture/
-│   ├── workflow/
-│   └── research-paper/
+│   ├── er.png
+│   ├── class diagram.png
+│   ├── backend.md
+│   ├── workflow.pdf
+│   ├── architecture.pdf
+│   └── activity diagram.pdf
 │
 ├── docker-compose.yml
 ├── .env.example
 ├── .gitignore
 └── README.md
-
 ```
 
 ---
 
-## Development Roadmap
+# 11. Development Status
 
-Current implementation status:
-
-- ✅ Repository structure
-- ✅ Python diagnostics engine
-- ✅ Redis Streams integration
-- ✅ LangGraph multi-agent reasoning
-- 🚧 FastAPI orchestration
-- 🚧 PostgreSQL persistence
-- 🚧 React dashboard
-- 🚧 Human approval workflow
-
----
-
-## Current Diagnostic Coverage
-
-### Network
-- Ping
-- DNS Resolution
-- TCP Port Connectivity
-
-### Application
-- HTTP Health Check
-- SSL Certificate Validation
-
-### System
-- CPU Usage
-- Memory Usage
-- Disk Usage
-
-### Observability
-- Service Health
-- Log Monitoring
+| Component                      | Status             |
+| ------------------------------ | -----------------  |
+| Repository structure           | ✅ Completed       |
+| Diagnostics Engine             | ✅ Implemented     |
+| Structured Evidence Model      | ✅ Implemented     |
+| Redis Streams Integration      | ✅ Implemented     |
+| LangGraph Multi-Agent Workflow | ✅ Implemented     |
+| Evidence Correlation           | ✅ Implemented     |
+| FastAPI Backend                | ✅ Implemented     |
+| PostgreSQL Persistence         | 🚧 In Development  |
+| React Dashboard                | 🚧 In Development  |
+| WebSocket Real-Time Updates    | 🚧 In Development  |
+| Human-in-the-Loop Remediation  | 🚧 In Development  |
+| Cloud LLM Integration          | 🚧 In Development  |
 
 ---
 
-## Planned AI Capabilities
+# 12. Quick Start
 
-The AI reasoning layer will provide:
+## Prerequisites
 
-- Root cause analysis
-- Multiple diagnostic hypotheses
-- Evidence-based confidence scoring
-- Explainable reasoning
-- Operator learning mode
-- Remediation recommendations
-- Human-in-the-loop approval
+Make sure the following are installed:
+
+* Python 3.10+
+* Node.js
+* Docker
+* Docker Compose
+* PostgreSQL
+* Redis
 
 ---
 
-## Quick Start
-
-### 1. Start Redis
+## 12.1 Start Redis
 
 ```bash
 docker compose up -d redis
@@ -243,36 +541,49 @@ docker compose up -d redis
 
 ---
 
-### 2. Setup the Diagnostics Engine
+## 12.2 Setup the Diagnostics Engine
 
 ```bash
 cd diagnostics-engine
 
 python3 -m venv venv
+```
 
-# Linux / macOS
+### Linux / macOS
+
+```bash
 source venv/bin/activate
+```
 
-# Windows
+### Windows
+
+```bash
 venv\Scripts\activate
+```
 
+Install dependencies:
+
+```bash
 pip install -r requirements.txt
 ```
 
 ---
 
-### 3. Run Diagnostics
+## 12.3 Run Diagnostics
 
 ```bash
 python -m src.main --target example.com --publish
+```
 
-# Windows
+Windows:
+
+```bash
 py -m src.main --target example.com --publish
 ```
 
 ---
 
-### 4. Watch Evidence on Redis Streams
+## 12.4 Start the AI Reasoning Consumer
 
 ```bash
 cd ../ai-reasoning
@@ -282,9 +593,11 @@ pip install -r requirements.txt
 python consumer_demo.py
 ```
 
+The consumer reads structured diagnostic evidence from Redis Streams and passes it to the LangGraph reasoning workflow.
+
 ---
 
-### 5. Run Tests
+## 12.5 Run Tests
 
 ```bash
 cd ../diagnostics-engine
@@ -294,37 +607,243 @@ pytest tests/ -v
 
 ---
 
-## Project Scope
+# 13. API
 
-InfraPilot is **not intended to replace enterprise Network Operations Centers (NOCs)**.  
-Instead, it provides a lightweight and reproducible prototype for studying
-evidence-driven, AI-assisted infrastructure diagnosis.
+The backend exposes REST APIs for authentication, diagnosis execution, and diagnostic result retrieval.
 
-The project focuses on:
+Interactive API documentation is available through FastAPI:
 
-- Automated network, application, and system diagnostics
-- Structured infrastructure evidence collection
-- Evidence-driven multi-agent AI reasoning
-- Explainable root-cause hypothesis generation
-- Confidence-based diagnostic assessment
-- Human-in-the-loop validation of AI-generated diagnoses
-- Event-driven communication between diagnostic and reasoning components
-- Transparent and reproducible AI-assisted diagnostic workflows
+```text
+http://localhost:8000/docs
+```
 
----
+and:
 
-## Future Enhancements
+```text
+http://localhost:8000/redoc
+```
 
-
-- Expanded specialized AI agents for additional infrastructure domains
-- Explainable evidence graphs for tracing relationships between observations and hypotheses
-- Persistent incident history and audit trails
-- Operator learning and interactive diagnostic assistance
-- Real-time infrastructure and topology visualization
-- Quantitative evaluation of diagnosis accuracy, latency, and scalability
-- Approval-based automated remediation workflows
-- Support for larger-scale and distributed infrastructure environments
+The API layer is responsible for communicating with the diagnostic and reasoning services while keeping the frontend independent from internal service implementations.
 
 ---
 
-For implementation details of each module, refer to the individual README files within each project directory.
+# 14. Database
+
+PostgreSQL is used for persistent application and diagnostic data.
+
+The database is responsible for maintaining information such as:
+
+* Users
+* Diagnostic jobs
+* Diagnostic results
+* Evidence
+* Diagnostic hypotheses
+* Recommendations
+* Job recommendations
+* Historical diagnostic information
+
+Redis is used for **transient event communication**, while PostgreSQL is used for **persistent application data and audit/history**.
+
+This separation prevents the messaging layer from becoming the primary persistence mechanism.
+
+---
+
+# 15. Explainability
+
+A core objective of InfraPilot is to avoid producing unexplained AI conclusions.
+
+A diagnostic result should establish a relationship between:
+
+```text
+Evidence
+   │
+   ▼
+Observation
+   │
+   ▼
+Agent Finding
+   │
+   ▼
+Hypothesis
+   │
+   ▼
+Confidence
+   │
+   ▼
+Recommendation
+```
+
+For example:
+
+```text
+Evidence:
+TCP connection to port 443 failed
+
+        +
+        
+Evidence:
+DNS resolution succeeded
+
+        +
+        
+Evidence:
+Host responded to ICMP
+
+        ↓
+
+Hypothesis:
+Application service may be unavailable
+or HTTPS service may be unreachable
+
+        ↓
+
+Confidence:
+High
+
+        ↓
+
+Recommendation:
+Verify HTTPS service availability and
+inspect the service listening on port 443.
+```
+
+This allows an operator to understand **why** a diagnosis was produced rather than receiving only a final label.
+
+---
+
+# 16. Planned AI Capabilities
+
+Future versions of InfraPilot will extend the reasoning layer with:
+
+* Cloud LLM integration
+* Advanced root-cause analysis
+* Multiple competing diagnostic hypotheses
+* Improved confidence estimation
+* Explainable evidence graphs
+* Operator learning mode
+* Interactive diagnostic assistance
+* Context-aware remediation recommendations
+* Human approval workflows
+* Automated remediation with explicit operator authorization
+
+---
+
+# 17. Future Enhancements
+
+### Diagnostic Expansion
+
+* Additional network protocols
+* Container diagnostics
+* Database health checks
+* Cloud infrastructure diagnostics
+* Kubernetes diagnostics
+* Distributed service diagnostics
+
+### AI Reasoning
+
+* Additional specialized agents
+* Evidence graph generation
+* Historical incident correlation
+* Retrieval-augmented diagnosis
+* LLM-assisted reasoning
+* Continuous evaluation of diagnostic accuracy
+
+### Platform
+
+* Real-time infrastructure topology visualization
+* Persistent incident history
+* Audit trails
+* Role-based operator access
+* Scalable distributed workers
+* Advanced WebSocket event streaming
+
+### Evaluation
+
+The system can be evaluated using:
+
+* Diagnostic accuracy
+* Root-cause identification accuracy
+* Confidence calibration
+* End-to-end latency
+* Evidence processing throughput
+* Agent execution latency
+* System scalability
+
+---
+
+# 18. Project Scope
+
+InfraPilot is **not intended to replace enterprise Network Operations Centers (NOCs)**.
+
+It is a lightweight, reproducible prototype for studying:
+
+* Automated infrastructure diagnostics
+* Structured evidence collection
+* Event-driven diagnostic architectures
+* Multi-agent AI reasoning
+* Explainable root-cause analysis
+* Evidence-backed confidence assessment
+* AI-assisted operator workflows
+* Human-in-the-loop decision making
+
+The primary objective is to demonstrate how **structured infrastructure evidence can be transformed into explainable diagnostic intelligence through an agentic reasoning architecture**.
+
+---
+
+# 19. Design Principles
+
+InfraPilot follows several core principles:
+
+### Evidence First
+
+AI reasoning should be grounded in collected infrastructure evidence.
+
+### Separation of Concerns
+
+Diagnostics, messaging, reasoning, persistence, and presentation are independent components.
+
+### Explainability
+
+Every diagnostic hypothesis should be traceable to supporting evidence.
+
+### Modularity
+
+New probes and reasoning agents should be addable without redesigning the entire system.
+
+### Human Oversight
+
+Potentially sensitive remediation actions should require explicit operator approval.
+
+### Reproducibility
+
+The diagnostic pipeline should produce deterministic and testable results wherever possible.
+
+---
+
+# 20. Documentation
+
+Detailed implementation information is available in the individual module documentation:
+
+```text
+docs/
+├── er.png
+├── class diagram.png
+├── backend.md
+├── workflow.pdf
+├── architecture.pdf
+└── activity diagram.pdf
+```
+
+Module-specific documentation is also available in:
+
+```text
+ai-reasoning/README.md
+backend-orchestration/README.md
+diagnostics-engine/README.md
+```
+
+---
+
+## License
+
+This project is developed as an academic and research-oriented prototype for studying AI-assisted infrastructure diagnosis.

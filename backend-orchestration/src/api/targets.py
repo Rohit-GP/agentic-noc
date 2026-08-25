@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.api.deps import get_current_user
@@ -17,7 +18,16 @@ router = APIRouter(prefix="/api/targets", tags=["targets"])
 def create_target(payload: TargetCreateRequest, db: Session = Depends(get_db), _current_user: User = Depends(get_current_user)):
     target = Target(name=payload.name, identifier=payload.identifier, type=payload.type)
     db.add(target)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # targets.identifier is UNIQUE - the same domain/IP/hostname
+        # can't be registered twice (see models/target.py).
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"A target with identifier '{payload.identifier}' already exists",
+        )
     db.refresh(target)
     return target
 

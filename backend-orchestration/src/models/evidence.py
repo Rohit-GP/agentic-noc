@@ -20,7 +20,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Float, ForeignKey, String, Text
+from sqlalchemy import CheckConstraint, DateTime, Float, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -29,15 +29,30 @@ from src.core.database import Base
 
 class Evidence(Base):
     __tablename__ = "evidence"
+    __table_args__ = (
+        # Matches diagnostics-engine's ProbeStatus enum exactly, including
+        # its lowercase values (see diagnostics-engine/src/core/models.py -
+        # ProbeStatus.OK = "ok", not "OK") - NOT a generic
+        # OK/WARNING/CRITICAL/ERROR set; this system never produces
+        # WARNING or CRITICAL, so those values would just be dead states.
+        CheckConstraint("result_status IN ('ok','degraded','failed','error')", name="chk_evidence_status"),
+        # evidence_confidence is a 0-100 scale (see
+        # diagnostics-engine/src/core/confidence.py), NOT 0-1 like
+        # hypothesis/aggregate confidence - don't conflate the two.
+        CheckConstraint("evidence_confidence BETWEEN 0 AND 100", name="chk_evidence_confidence"),
+        CheckConstraint("latency_ms IS NULL OR latency_ms >= 0", name="chk_evidence_latency"),
+    )
 
     evidence_id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4()))
-    job_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("diagnosis_jobs.job_id"), nullable=False)
+    job_id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("diagnosis_jobs.job_id", ondelete="CASCADE"), nullable=False
+    )
 
     probe_type: Mapped[str] = mapped_column(String(32), nullable=False)      # e.g. CPU, MEMORY, HTTP
     observed_result: Mapped[str] = mapped_column(Text, nullable=False)       # raw/normalized result (probe message)
-    result_status: Mapped[str] = mapped_column(String(16), nullable=False)   # e.g. OK, DEGRADED, FAILED
+    result_status: Mapped[str] = mapped_column(String(16), nullable=False)   # OK | DEGRADED | FAILED | ERROR
     latency_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
-    evidence_confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0)  # confidence in this evidence's reliability
+    evidence_confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0)  # 0-100
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     raw_data: Mapped[dict | None] = mapped_column(JSONB, nullable=True)  # addition - full probe raw payload

@@ -260,21 +260,91 @@ Unauthorized`.
 
 ---
 
-## 5. Deviations from the class diagram (and why)
+## 5. Database schema (normalized, 8 physical tables)
+
+The 7 entities in the class diagram map to **8 physical PostgreSQL
+tables** - the extra one, `job_recommendations`, is a normalization
+detail, not a new domain concept (see §5.1).
+
+| Table | Maps to diagram entity | Notes |
+|---|---|---|
+| `users` | `User` | `role` CHECK constrained to `USER`/`ADMIN` |
+| `targets` | `Target` | `identifier` is `UNIQUE` - same domain/IP can't be registered twice |
+| `diagnosis_jobs` | `DiagnosisJob` | `status` CHECK constrained; `recommendations` moved out (see §5.1) |
+| `evidence` | `Evidence` | `result_status` and `evidence_confidence` (0-100) CHECK constrained |
+| `hypotheses` | `Hypothesis` | `UNIQUE(job_id, rank)` - no job can have two rank-1 hypotheses; `hypothesis_confidence` (0-1) CHECK constrained |
+| `hypothesis_evidence` | `HypothesisEvidence` | composite PK `(hypothesis_id, evidence_id)`; `relation` CHECK constrained to `SUPPORTS`/`CONTRADICTS` |
+| `approval_decisions` | `ApprovalDecision` | `decision` CHECK constrained to `APPROVED`/`REJECTED` |
+| `job_recommendations` | *(none - see §5.1)* | one row per recommendation string |
+
+All "child of a job" foreign keys (`evidence.job_id`, `hypotheses.job_id`,
+`hypothesis_evidence.*`, `approval_decisions.job_id`,
+`job_recommendations.job_id`) use `ON DELETE CASCADE` at the database
+level - deleting a `diagnosis_jobs` row cleans up everything under it
+automatically, even if something writes to Postgres outside the ORM
+(which `ai-reasoning`'s persistence layer does - see `src/persistence/db.py`
+there, using SQLAlchemy Core rather than the ORM). `user_id`/`target_id`
+foreign keys are deliberately **not** cascading - deleting a user or
+target shouldn't silently erase historical diagnosis jobs.
+
+### 5.1 Why `job_recommendations` exists
+
+The class diagram's `DiagnosisJob.recommendations : String` is a
+multi-valued attribute (a list of remediation suggestions). Storing that
+as one JSON-encoded string in a single column violates **1NF** (column
+values must be atomic), which then rules out 2NF/3NF for that column too.
+
+`job_recommendations` decomposes it into one row per recommendation:
+
+| recommendation_id | job_id | recommendation |
+|---|---|---|
+| 1 | `uuid-1` | Inspect the application/service logs for the failing HTTP endpoint. |
+| 2 | `uuid-1` | Verify the DNS record and resolver configuration for the target. |
+
+This is a **physical schema decomposition of one attribute**, not a new
+logical entity - the class diagram correctly stays at 7 entities. Written
+by `ai-reasoning/src/persistence/repository.py` alongside the `hypotheses`
+rows; read by the backend's `GET /api/diagnosis-jobs/{job_id}` (see the
+`recommendations` field in the response example in §4, now sourced from
+this table rather than a JSON blob).
+
+### 5.2 Value ranges worth knowing (source of a real bug caught during testing)
+
+Two different confidence scales exist in this schema - conflating them
+will produce constraint violations or silently wrong numbers:
+
+| Column | Scale | Source |
+|---|---|---|
+| `evidence.evidence_confidence` | **0-100** | `diagnostics-engine`'s `Evidence.confidence` (see `diagnostics-engine/src/core/confidence.py`) |
+| `hypotheses.hypothesis_confidence`, `diagnosis_jobs.aggregate_confidence` | **0-1** | `ai-reasoning`'s `_confidence()` calculation (see `ai-reasoning/src/graph/nodes/final_diagnosis_agent.py`) |
+
+Also: `evidence.result_status` is **lowercase** (`ok` / `degraded` /
+`failed` / `error`, matching `diagnostics-engine`'s `ProbeStatus` enum
+exactly) - not uppercase, and not the generic `OK`/`WARNING`/`CRITICAL`
+set some schema-review tools suggest by default. The CHECK constraint on
+this column enforces the exact set the pipeline actually produces.
+
+---
+
+## 6. Deviations from the class diagram (and why)
 
 | Diagram says | Implemented as | Why |
 |---|---|---|
 | `jobId : Long`, `evidenceId : Long` | UUID (string) | Both IDs have to be generated *before* any Postgres row exists, and stay consistent across three independent services communicating over Redis Streams - a DB auto-increment integer can't be known that early. `diagnostics-engine` already generates a UUID per run/probe; the backend and `ai-reasoning` reuse those same values rather than translating between ID schemes. |
 | `Evidence.observedResult` | `observed_result` (the probe's human-readable message) | Matches the diagram field. An *additional* `raw_data` (JSONB) column was added beyond the diagram to preserve the probe's full structured output for debugging - never required by any endpoint. |
+| `DiagnosisJob.recommendations : String` | `job_recommendations` table (1:N) | 1NF fix - a JSON-encoded list in one column isn't an atomic value. See §5.1. Still just 7 logical entities on the class diagram. |
 | Behavior methods (`start()`, `addEvidence()`, `calculateAggregateConfidence()`, `approve()`, etc.) | Functions in `services/*.py` operating on the ORM model | Keeps persistence (models) and business logic (services) independently testable, standard FastAPI practice. |
 
 ---
 
-## 6. Known simplifications (see also `backend-orchestration/README.md`)
+## 7. Known simplifications (see also `backend-orchestration/README.md`)
 
 - Schema is bootstrapped with `Base.metadata.create_all()`, not Alembic
   migrations - fine for this stage, would need real migrations before any
-  production use.
+  production use. (Also means changing a model - e.g. adding a CHECK
+  constraint - requires dropping and recreating tables on an existing
+  database; `create_all()` only creates missing tables, it never alters
+  existing ones.)
 - The WebSocket endpoint has no authentication.
 - `/api/auth/login` takes a JSON body rather than the OAuth2
   form-encoded body FastAPI's built-in Swagger "Authorize" button

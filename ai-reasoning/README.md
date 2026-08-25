@@ -1,83 +1,94 @@
-````markdown
 # AI Reasoning Layer (LangGraph)
 
-The AI Reasoning Layer is the reasoning component of **InfraPilot**. It consumes
-structured infrastructure evidence from Redis Streams, processes it through
-specialized LangGraph agents, validates and correlates their findings, and
-produces an explainable diagnostic result.
+The **AI Reasoning Layer** is the diagnostic reasoning component of **InfraPilot**. It consumes structured infrastructure evidence from Redis Streams, processes the evidence through specialized LangGraph agents, validates and correlates their findings, and produces an explainable, evidence-backed diagnostic result.
 
-The reasoning pipeline is currently deterministic and evidence-backed.
-Cloud LLM integration will be added as the next phase to provide deeper
-natural-language reasoning and explanation.
+The current reasoning pipeline is **deterministic and evidence-backed**. Cloud LLM integration is planned as a future phase to provide deeper natural-language reasoning and explanation.
+
+The AI Reasoning Layer is responsible for **diagnostic analysis**, not job lifecycle management or database persistence.
 
 ## Architecture
 
 ```text
-Diagnostics Engine
-       │
-       ▼
- Redis Streams
-       │
-       ▼
- Redis Consumer
-       │
-       ▼
- LangGraph Workflow
-       │
-       ├── Network Agent
-       ├── System Agent
-       ├── Application Agent
-       └── Evidence Agent
-               │
-               ▼
-        Validated Findings
-               │
-               ▼
-     Final Diagnosis Agent
-               │
-               ▼
+Backend Orchestration (FastAPI)
+              │
+              │ triggers
+              ▼
+      Diagnostics Engine
+              │
+              │ publishes evidence
+              ▼
+        Redis Streams
+              │
+              ▼
+       Redis Consumer
+              │
+              │ collects evidence by job
+              ▼
+       LangGraph Workflow
+              │
+              ▼
+        Supervisor Agent
+              │
+       ┌──────┼──────┐
+       ▼      ▼      ▼
+    Network  System  Application
+     Agent    Agent     Agent
+       │      │        │
+       └──────┼────────┘
+              ▼
+       Evidence Agent
+              │
+              ▼
+      Validated Findings
+              │
+              ▼
+    Final Diagnosis Agent
+              │
+              ▼
       Structured Diagnosis
-               │
-               ▼
-          Cloud LLM
-        (next phase)
-               │
-               ▼
-    Explainable Diagnostic Report
-````
+              │
+              ▼
+        Cloud LLM
+       (future phase)
+              │
+              ▼
+   Explainable Diagnostic
+          Report
+```
 
-The specialized agents analyze evidence from different infrastructure
-domains. The Evidence Agent validates and correlates their observations.
-The Final Diagnosis Agent ranks validated problems, determines the current
-root-cause candidate, calculates diagnosis confidence, and generates
-evidence-backed recommendations.
+The specialized agents analyze evidence from different infrastructure domains.
 
-The Cloud LLM is planned as a reasoning and explanation layer on top of the
-validated findings. It is not currently responsible for the deterministic
-diagnosis.
+The **Supervisor Agent** coordinates the reasoning workflow and determines the specialist processing path.
+
+The **Evidence Agent** validates specialist findings against the underlying evidence and keeps the diagnostic reasoning connected to its supporting observations.
+
+The **Final Diagnosis Agent** combines the validated findings, ranks problematic conditions, determines the strongest current root-cause candidate, calculates diagnosis confidence, and generates evidence-backed recommendations.
+
+The planned **Cloud LLM** will operate on the structured validated diagnosis rather than replacing the deterministic evidence-processing pipeline.
 
 ## Current Status
 
-Redis Streams communication has been verified using the production Redis
-consumer.
+The Redis Streams communication and consumer workflow have been implemented and tested as part of the integrated diagnostic pipeline.
 
-Run the AI reasoning service:
+To run the AI Reasoning service:
 
 ```bash
+cd ai-reasoning
+
 pip install -r requirements.txt
+
 python -m src.main
 ```
 
-Then, in another terminal, run the diagnostics engine:
+The Diagnostics Engine can then be executed separately:
 
 ```bash
 cd ../diagnostics-engine
+
 python -m src.main --target example.com --publish
 ```
 
-The Redis consumer receives the individual evidence events and accumulates
-them by job. The reasoning workflow is executed after the diagnostics job
-has completed, allowing the complete evidence set to be analyzed together.
+The Redis consumer receives individual evidence events and groups them by `job_id`.
 
 Example:
 
@@ -89,10 +100,25 @@ Example:
 ...
 ```
 
-The final reasoning result is produced only after the complete diagnostic
-evidence for the job has been collected.
+The reasoning workflow is executed after the complete evidence set for the diagnostic job has been collected.
+
+This allows the agents to reason over the complete diagnostic context rather than making a final diagnosis from a single probe result.
 
 ## Agents
+
+### Supervisor Agent
+
+The Supervisor Agent coordinates the LangGraph workflow.
+
+Its responsibilities include:
+
+* Receiving the collected diagnostic state.
+* Determining which specialist agents are required.
+* Routing evidence to the appropriate domain-specific agents.
+* Coordinating the specialist reasoning stage.
+* Passing the resulting findings to the validation stage.
+
+The Supervisor does not independently determine the final root cause.
 
 ### Network Agent
 
@@ -102,8 +128,7 @@ Analyzes network-related evidence:
 * Ping
 * TCP ports
 
-Produces structured findings describing network reachability and
-connectivity.
+Produces structured findings describing network reachability, connectivity, and related network conditions.
 
 ### System Agent
 
@@ -115,8 +140,7 @@ Analyzes system-resource evidence:
 * Process
 * Service
 
-Produces structured findings describing system health and resource
-conditions.
+Produces structured findings describing system health and resource conditions.
 
 ### Application Agent
 
@@ -126,93 +150,104 @@ Analyzes application and service evidence:
 * SSL/TLS
 * Application/service health
 
-Produces structured findings describing application-layer health.
+Produces structured findings describing application-layer health and service availability.
 
 ### Evidence Agent
 
-Validates specialist findings against the underlying diagnostic evidence
-and ensures that findings remain connected to their supporting evidence.
+Validates specialist findings against the underlying diagnostic evidence.
+
+Its responsibilities include:
+
+* Verifying that findings are supported by available evidence.
+* Correlating related observations.
+* Preserving the relationship between findings and their source probes.
+* Rejecting or qualifying unsupported conclusions.
+
+The Evidence Agent ensures that the subsequent diagnosis remains evidence-backed.
 
 ### Final Diagnosis Agent
 
-Consumes the validated specialist findings and produces the deterministic
-final diagnosis.
+The Final Diagnosis Agent consumes the validated specialist findings and produces the current deterministic diagnosis.
 
-Its responsibilities are:
+Its responsibilities include:
 
-* Separate healthy findings from problematic findings.
-* Rank problematic findings by severity and evidence confidence.
-* Select the strongest current root-cause candidate.
-* Calculate diagnosis confidence.
-* Generate evidence-backed recommendations.
-* Produce a structured diagnosis that can later be passed to the Cloud LLM.
+* Separating healthy findings from problematic findings.
+* Ranking problematic findings by severity and evidence confidence.
+* Selecting the strongest current root-cause candidate.
+* Calculating diagnosis confidence.
+* Generating evidence-backed recommendations.
+* Producing a structured diagnosis for downstream consumption.
 
-The Final Diagnosis Agent does not currently use an LLM.
+The Final Diagnosis Agent currently does **not** use an LLM.
 
-### Cloud LLM
+## Cloud LLM — Future Phase
 
-The Cloud LLM is the planned language-model reasoning layer.
+The Cloud LLM is the planned natural-language reasoning and explanation layer.
 
-It will consume the structured validated findings rather than the complete
-raw diagnostic payload.
+It will consume the structured validated findings produced by the deterministic reasoning pipeline rather than the complete raw diagnostic payload.
 
-Its responsibilities will include:
+Planned responsibilities include:
 
 * Correlating findings across infrastructure domains.
-* Explaining the likely root cause.
 * Comparing competing root-cause hypotheses.
-* Providing an evidence-grounded explanation.
-* Producing a human-readable diagnostic report.
+* Explaining the likely root cause.
+* Providing evidence-grounded explanations.
+* Generating a human-readable diagnostic report.
 
-The Cloud LLM is not a separate specialist agent.
+The Cloud LLM is **not a specialist infrastructure agent** and is not currently part of the deterministic diagnosis pipeline.
 
 ## Data Flow
 
 ```text
-Probe Evidence
-      │
-      ▼
-Redis Streams
-      │
-      ▼
-Redis Consumer
-      │
-      │ collect complete job evidence
-      ▼
-LangGraph Workflow
-      │
-      ├── Network Agent
-      ├── System Agent
-      └── Application Agent
-                │
-                ▼
-        Evidence Agent
-                │
-                ▼
-       Validated Findings
-                │
-                ▼
-      Final Diagnosis Agent
-                │
-                ▼
-       Structured Diagnosis
-                │
-                ▼
-            Cloud LLM
-         (next phase)
-                │
-                ▼
-   Explainable Diagnostic Report
+Diagnostic Evidence
+        │
+        ▼
+  Redis Streams
+        │
+        ▼
+  Redis Consumer
+        │
+        │ collect evidence by job
+        ▼
+  LangGraph Workflow
+        │
+        ▼
+  Supervisor Agent
+        │
+   ┌────┼────┐
+   ▼    ▼    ▼
+Network System Application
+ Agent  Agent   Agent
+   │    │    │
+   └────┼────┘
+        ▼
+ Evidence Agent
+        │
+        ▼
+Validated Findings
+        │
+        ▼
+Final Diagnosis Agent
+        │
+        ▼
+Structured Diagnosis
+        │
+        ▼
+    Cloud LLM
+  (future phase)
+        │
+        ▼
+Explainable Diagnostic
+       Report
 ```
 
-The reasoning layer keeps the diagnosis connected to the infrastructure
-evidence that produced it, supporting transparent and evidence-driven
-analysis.
+The reasoning layer maintains traceability between diagnostic conclusions and the evidence that produced them.
+
+This supports transparent and evidence-driven diagnosis.
 
 ## LLM Input
 
-The planned Cloud LLM input will be a compact representation of the
-validated findings rather than the complete raw diagnostic payload.
+The planned Cloud LLM input will be a compact representation of the validated findings rather than the complete raw diagnostic payload.
 
 Example:
 
@@ -260,15 +295,13 @@ Example:
 }
 ```
 
-This keeps the LLM input focused on validated observations while preserving
-the source agent and probe responsible for each finding.
+This keeps the future LLM input focused on validated observations while preserving the source agent and probe responsible for each finding.
 
-Raw diagnostic evidence remains available internally for traceability and
-evidence inspection.
+Raw diagnostic evidence remains available through the diagnostic pipeline for traceability and evidence inspection.
 
-## Final Diagnosis Output
+## Current Diagnosis Output
 
-The deterministic Final Diagnosis Agent currently produces:
+The deterministic Final Diagnosis Agent currently produces a structured result such as:
 
 ```json
 {
@@ -280,25 +313,70 @@ The deterministic Final Diagnosis Agent currently produces:
 }
 ```
 
-This output represents the current deterministic diagnosis and is not yet
-the final LLM-generated explanation.
+The `recommendations` generated by the reasoning layer can subsequently be handled by the Backend Orchestration layer and persisted as individual job recommendations.
+
+A single diagnosis job can therefore have multiple recommendations.
+
+For example:
+
+```text
+DiagnosisJob
+     │
+     ├── JobRecommendation
+     │      "Continue monitoring memory usage"
+     │
+     ├── JobRecommendation
+     │      "Review memory-intensive processes"
+     │
+     └── JobRecommendation
+            "Increase available memory if required"
+```
+
+The backend stores these as separate `JobRecommendation` records rather than as one comma-separated field.
+
+## Responsibility Boundaries
+
+The AI Reasoning Layer is responsible for:
+
+* Consuming diagnostic evidence from Redis Streams.
+* Coordinating LangGraph agents.
+* Analyzing infrastructure evidence.
+* Validating specialist findings.
+* Producing ranked root-cause hypotheses/findings.
+* Calculating diagnostic confidence.
+* Generating evidence-backed recommendations.
+
+The AI Reasoning Layer does **not** own:
+
+* User authentication.
+* Diagnosis-job lifecycle management.
+* REST API management.
+* WebSocket job-status updates.
+* PostgreSQL persistence.
+* Human approval/remediation safety decisions.
+* Frontend/dashboard functionality.
+
+These responsibilities belong to the **Backend Orchestration** and **Frontend** components.
 
 ## Implementation Status
 
-* [x] Redis Streams communication verification
-* [x] Production Redis consumer
+* [x] Redis Streams communication
+* [x] Redis consumer
+* [x] Evidence collection by diagnostic job
 * [x] LangGraph workflow
+* [x] Supervisor Agent
 * [x] Network Agent
 * [x] System Agent
 * [x] Application Agent
 * [x] Evidence Agent
-* [x] Supervisor Agent
 * [x] Final Diagnosis Agent
+* [x] Deterministic diagnosis
+* [x] Evidence-backed recommendations
 * [ ] Cloud LLM integration
-* [ ] LLM-based root-cause reasoning
-* [ ] Explainable diagnostic report
-* [ ] PostgreSQL persistence
-* [ ] React dashboard integration
+* [ ] LLM-based cross-domain reasoning
+* [ ] LLM-generated explainable diagnostic report
+
+> PostgreSQL persistence, REST APIs, WebSocket updates, authentication, remediation approval, and React dashboard integration are outside the responsibility of this component and are implemented by the corresponding system layers.
 
 ## Project Structure
 
@@ -334,11 +412,6 @@ ai-reasoning/
 
 ## Configuration
 
-LLM/API credentials will be provided through environment variables and must
-not be committed to the repository.
+LLM/API credentials must be provided through environment variables and must never be committed to the repository.
 
-The AI Reasoning Layer is developed incrementally so that Redis communication,
-specialized reasoning agents, evidence validation, deterministic diagnosis,
-LLM integration, and diagnostic reporting can each be validated
-independently.
-
+The AI Reasoning Layer is developed incrementally so that Redis communication, evidence collection, specialized reasoning, validation, deterministic diagnosis, future LLM integration, and diagnostic reporting can be developed and validated independently.

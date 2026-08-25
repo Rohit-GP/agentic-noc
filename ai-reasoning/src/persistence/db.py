@@ -46,8 +46,10 @@ diagnosis_jobs = Table(
     Column("created_at", DateTime(timezone=True)),
     Column("aggregate_confidence", Float, nullable=True),
     Column("root_cause", Text, nullable=True),
-    Column("recommendations", Text, nullable=True),
     Column("error_message", Text, nullable=True),
+    # NOTE: recommendations is NOT a column here (normalized out into
+    # job_recommendations below) - see backend-orchestration's
+    # models/job_recommendation.py for why.
 )
 
 hypotheses = Table(
@@ -67,6 +69,14 @@ hypothesis_evidence = Table(
     Column("hypothesis_id", Integer, ForeignKey("hypotheses.hypothesis_id"), primary_key=True),
     Column("evidence_id", UUID(as_uuid=False), ForeignKey("evidence.evidence_id"), primary_key=True),
     Column("relation", String(16), nullable=False),
+)
+
+job_recommendations = Table(
+    "job_recommendations",
+    metadata,
+    Column("recommendation_id", Integer, primary_key=True, autoincrement=True),
+    Column("job_id", UUID(as_uuid=False), ForeignKey("diagnosis_jobs.job_id"), nullable=False),
+    Column("recommendation", Text, nullable=False),
 )
 
 

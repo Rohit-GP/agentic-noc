@@ -1,10 +1,11 @@
-# Diagnostics Engine (Python socket probing engine)
+````markdown
+# Diagnostics Engine — Python Probing Engine
 
-Phase 1 of Agentic NOC. Runs various probes against
-a target and returns normalized `Evidence` objects as JSON. Fully standalone
-— no Redis, Spring Boot, or LangGraph required to run it.
+The **Diagnostics Engine** is the infrastructure evidence-collection component of **InfraPilot**. It runs diagnostic probes against a target and produces normalized `Evidence` results that can be consumed by the backend orchestration layer and AI reasoning layer.
 
-```
+The engine is **standalone by default** and does not require PostgreSQL, FastAPI, or LangGraph to execute probes locally. Redis publishing is optional and is used when the engine is integrated into the complete diagnostic pipeline.
+
+```text
 Diagnostics Engine
 │
 ├── Network Layer
@@ -16,78 +17,204 @@ Diagnostics Engine
 │   ├── HTTP Health Probe
 │   └── SSL Probe
 │
-├── System Layer
-│   ├── CPU Probe
-│   ├── Memory Probe
-│   └── Disk Probe
-│
-└── Observability Layer
-    └── Log Probe
+└── System Layer
+    ├── CPU Probe
+    ├── Memory Probe
+    └── Disk Probe
+````
+
+## Role in the InfraPilot Architecture
+
+In the complete system, the diagnostic flow is:
+
+```text
+Frontend
+   │
+   ▼
+Backend Orchestration (FastAPI)
+   │
+   │ triggers diagnostics
+   ▼
+Diagnostics Engine
+   │
+   │ collects probe results
+   ▼
+Normalized Evidence
+   │
+   ▼
+Redis Streams
+   │
+   ▼
+AI Reasoning (LangGraph)
+   │
+   ▼
+Diagnostic hypotheses
 ```
+
+The backend can invoke the Diagnostics Engine as a subprocess. The engine itself remains independent of the backend and AI reasoning implementation.
+
+## Evidence Output
+
+Each probe produces a normalized evidence result containing information such as:
+
+* `evidence_id`
+* `probe_type`
+* `observed_result`
+* `result_status`
+* `latency_ms`
+* `evidence_confidence`
+* `timestamp`
+
+The normalized evidence format allows different probes to produce results that can be processed consistently by the downstream diagnostic and AI reasoning components.
 
 ## Setup
 
 ```bash
 cd diagnostics-engine
+
 python3 -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
+
+# Linux/macOS
+source venv/bin/activate
+
+# Windows
+# venv\Scripts\activate
+
 pip install -r requirements.txt
 ```
 
 ## Usage
 
+### Basic Run
+
+Runs the default probes against the target:
+
 ```bash
-# Basic run - ping, dns, port(80,443), service (skipped, no url/log configured)
-py -m src.main --target example.com
-
-# Custom ports
-py -m src.main --target example.com --ports 22,80,443,8080
-
-# Only specific probes
-py -m src.main --target example.com --probes dns,port
-
-# Use a specific DNS server (diagnose resolver-specific issues)
-py -m src.main --target example.com --dns-server 8.8.8.8
-
-# Include an HTTP health check and log scan
-# py -m src.main `
-#   --target localhost `
-#   --service-url http://localhost:8080/health `
-#   --log-path "C:\logs\myapp\app.log"
-
-# Publish evidence to Redis Stream (requires Redis running, Phase 2)
-py -m src.main --target example.com --publish
+python -m src.main --target example.com
 ```
 
-Exit code is `1` if any probe reports `failed` or `error`, `0` otherwise —
-useful for scripting/CI.
+### Custom Ports
 
-## Running tests
+```bash
+python -m src.main --target example.com --ports 22,80,443,8080
+```
+
+### Run Specific Probes
+
+```bash
+python -m src.main --target example.com --probes dns,port
+```
+
+### Use a Specific DNS Server
+
+Useful for diagnosing resolver-specific issues:
+
+```bash
+python -m src.main --target example.com --dns-server 8.8.8.8
+```
+
+### HTTP Health Check and Log Scan
+
+These probes can be enabled when the required service URL or log path is available:
+
+```bash
+python -m src.main \
+  --target localhost \
+  --service-url http://localhost:8080/health \
+  --log-path "C:\logs\myapp\app.log"
+```
+
+### Publish Evidence to Redis
+
+Redis publishing is optional and is used when running the engine as part of the integrated InfraPilot pipeline.
+
+```bash
+python -m src.main --target example.com --publish
+```
+
+Redis must be running and configured correctly for this option.
+
+### Exit Codes
+
+The CLI returns:
+
+* `0` — all executed probes completed without `failed` or `error` status.
+* `1` — at least one probe returned `failed` or `error`.
+
+This makes the engine suitable for scripting and CI environments.
+
+## Running Tests
 
 ```bash
 pip install pytest
 pytest tests/ -v
 ```
 
-Tests for `port` and `dns` probes run against loopback/localhost, so they
-don't require external network access. `ping` isn't unit-tested directly
-since it shells out to a system binary that varies by OS/container.
+The `port` and `dns` probe tests use loopback/localhost and therefore do not require external network access.
 
-## Design notes
+The `ping` probe is not unit-tested directly because it invokes a system-level `ping` binary whose behavior and availability vary across operating systems and container environments.
 
-- **Probes never raise** - every probe function catches its own exceptions
-  and returns an `Evidence(status=ERROR, ...)` instead. The runner and CLI
-  never need try/except around a probe call.
-- **`connect_ex` over `connect`** for the port probe - avoids a raised
-  exception in the hot path and lets refused-vs-timeout be read directly
-  from the return code / exception path, which matters diagnostically
-  (refused = something is listening but not on that port; timeout = likely
-  firewalled).
-- **`ping` shells out** rather than using raw ICMP sockets, because raw
-  sockets need root/`CAP_NET_RAW`. This keeps the probe runnable
-  unprivileged everywhere except minimal containers that lack the `ping`
-  binary (see `Dockerfile`, which installs `iputils-ping`).
-- **Extending with DB/Infra probes**: per the design doc, add new modules
-  under `src/probes/` (e.g. `db_probe.py`, `infra_probe.py`) and register
-  them in `PROBE_REGISTRY` in `src/core/runner.py`. Nothing else needs to
-  change - the CLI, runner, and publisher are probe-agnostic.
+## Design Notes
+
+### Probes Never Raise
+
+Each probe handles its own exceptions and returns an `Evidence` result with an appropriate error status instead.
+
+This keeps the runner and CLI simple because they do not need probe-specific exception handling.
+
+### Port Probing Uses `connect_ex`
+
+The port probe uses `connect_ex` instead of `connect`.
+
+This avoids relying on raised exceptions for the normal connection-refused path and allows the result to distinguish conditions such as connection refusal and timeout, which can provide useful diagnostic information.
+
+### Ping Uses the System Binary
+
+The ping probe invokes the operating system's `ping` command instead of using raw ICMP sockets.
+
+Raw ICMP sockets commonly require elevated privileges such as root or `CAP_NET_RAW`. Using the system binary allows the probe to operate without requiring those privileges in normal environments.
+
+The Docker image installs `iputils-ping` so that the command is available inside the container.
+
+### Extending the Probe System
+
+Additional diagnostic probes can be added under:
+
+```text
+src/probes/
+```
+
+For example:
+
+```text
+src/probes/db_probe.py
+src/probes/infra_probe.py
+```
+
+The new probe should then be registered in:
+
+```text
+src/core/runner.py
+```
+
+through the probe registry.
+
+The CLI, runner, and Redis publisher are designed to remain independent of individual probe implementations.
+
+## Integration Notes
+
+The Diagnostics Engine is responsible for **evidence collection**, not diagnosis.
+
+It does not:
+
+* determine the final root cause;
+* rank diagnostic hypotheses;
+* make remediation decisions;
+* manage diagnosis-job lifecycle;
+* access PostgreSQL directly for job management.
+
+Those responsibilities belong to the **Backend Orchestration** and **AI Reasoning** components.
+
+The engine's responsibility is to collect reliable infrastructure evidence and expose it in a normalized format for downstream processing.
+
+```

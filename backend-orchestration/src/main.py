@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from src.api import approvals, auth, diagnosis_jobs, targets
 from src.core.config import settings
 from src.core.database import Base, engine
+import src.models  # noqa: F401 - ensures every model is registered on Base.metadata before create_all()
 from src.websocket import job_status
 
 logging.basicConfig(level=logging.INFO)

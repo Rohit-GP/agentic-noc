@@ -1,18 +1,26 @@
 """
 Final Diagnosis Agent.
 
-Consumes the validated specialist findings and produces the deterministic
-final diagnosis. Per the AI Reasoning Layer README, this agent:
+Consumes the validated specialist findings and produces the final
+diagnosis in two stages:
 
-* separates healthy findings from problematic ones,
-* ranks problematic findings by severity and evidence confidence,
-* selects the strongest current root-cause candidate,
-* calculates diagnosis confidence,
-* generates evidence-backed recommendations,
-* produces a structured diagnosis that can later be passed to the Cloud LLM.
+1. **Deterministic diagnosis** (always computed, never skipped): separates
+   healthy findings from problematic ones, ranks problems by severity and
+   evidence confidence, selects the strongest root-cause candidate,
+   calculates confidence, and generates evidence-backed recommendations.
+   Every result here is directly traceable to evidence - no LLM involved.
 
-No LLM is involved here - everything is deterministic and evidence-backed,
-same as the rest of the current pipeline.
+2. **Cloud LLM enhancement** (optional, best-effort): the deterministic
+   result above is what's used if the LLM enhancement isn't configured,
+   fails, times out, or returns something that fails validation (see
+   src/llm/client.py's CloudLLMClient.diagnose() - it never raises, only
+   ever returns None on failure). When it succeeds, its root_cause,
+   confidence, recommendations, and hypotheses replace the deterministic
+   ones - the LLM can notice things the fixed severity/ranking heuristics
+   can't, like two findings sharing one underlying cause.
+
+The diagnosis is never left unset - stage 1 guarantees that, regardless
+of whether stage 2 is available.
 """
 
 from __future__ import annotations
@@ -21,7 +29,7 @@ import json
 from typing import Any
 
 from src.graph.state import SEVERITY_WEIGHT, GraphState
-from src.llm.client import build_llm_input
+from src.llm.client import CloudLLMClient, build_llm_input
 
 DEFAULT_RECOMMENDATION = (
     "Continue monitoring the target and collect additional evidence if the problem persists."
@@ -29,7 +37,8 @@ DEFAULT_RECOMMENDATION = (
 
 # Evidence-backed remediation hints per probe. Only used when the probe's
 # finding is actually a problem (severity above "low"); kept intentionally
-# short/factual - this is not the explanatory layer, that's the Cloud LLM's job.
+# short/factual - this is the deterministic fallback, not the explanatory
+# layer (that's the Cloud LLM's job, when it's available).
 RECOMMENDATIONS_BY_PROBE: dict[str, str] = {
     "dns": "Verify the DNS record and resolver configuration for the target.",
     "ping": "Check network path/firewall rules between the diagnostics engine and the target.",
@@ -41,6 +50,11 @@ RECOMMENDATIONS_BY_PROBE: dict[str, str] = {
     "memory": "Investigate memory usage on the target host and consider scaling or restarting the affected process.",
     "disk": "Free up disk space on the affected mount or provision additional storage.",
 }
+
+# One shared client for the process - cheap to construct (no network call
+# happens until .diagnose() is actually invoked), and this way the API key
+# is only read from config once.
+_llm_client = CloudLLMClient()
 
 
 def _rank(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -83,9 +97,7 @@ def _recommendations(problems: list[dict[str, Any]]) -> list[str]:
     return recs or [DEFAULT_RECOMMENDATION]
 
 
-def run(state: GraphState) -> dict:
-    validated_findings = state.get("validated_findings", [])
-
+def _deterministic_diagnosis(validated_findings: list[dict[str, Any]]) -> dict[str, Any]:
     healthy = [f for f in validated_findings if f["severity"] == "low"]
     problems = _rank([f for f in validated_findings if f["severity"] != "low"])
 
@@ -94,42 +106,75 @@ def run(state: GraphState) -> dict:
         root_cause = root["finding"]
         confidence = _confidence(root, validated_findings)
     else:
-        root = None
         root_cause = "No significant issues detected."
         confidence = round(len(healthy) / len(validated_findings), 2) if validated_findings else 0.0
 
-    diagnosis = {
-        "job_id": state.get("job_id"),
-        "target": state.get("target"),
+    return {
         "root_cause": root_cause,
         "confidence": confidence,
         "recommendations": _recommendations(problems),
+        # Ranked hypotheses - persisted as Hypothesis rows (+ SUPPORTS
+        # HypothesisEvidence links back to the evidence that produced each
+        # one) by ai-reasoning/src/persistence/repository.py.
         "hypotheses": [
             {
+                "rank": i + 1,
                 "agent": f["agent"],
                 "probe": f["probe"],
                 "finding": f["finding"],
                 "severity": f["severity"],
-                "confidence": f.get("confidence", 0),
+                "confidence": f.get("confidence", 0),      # raw evidence confidence (0-100)
+                "hypothesis_confidence": _confidence(f, validated_findings),  # 0-1
+                "explanation": (
+                    f"The {f['agent']} agent's {f['probe']} probe reported: {f['finding']} "
+                    f"(severity={f['severity']}, evidence confidence={f.get('confidence', 0)}%)."
+                ),
+                # Deterministic hypotheses are always exactly one finding ->
+                # one evidence row, but the field is still a list so the
+                # persistence layer has one consistent shape to handle
+                # whether the diagnosis came from here or from the LLM
+                # (which can back one hypothesis with several probes).
+                "evidence_ids": [f["evidence_id"]] if f.get("evidence_id") else [],
+                "evidence_id": f.get("evidence_id"),  # back-compat single-link field
             }
-            for f in problems
+            for i, f in enumerate(problems)
         ],
         "healthy_findings_count": len(healthy),
     }
 
+
+def run(state: GraphState) -> dict:
+    validated_findings = state.get("validated_findings", [])
+
+    deterministic = _deterministic_diagnosis(validated_findings)
+
     # --- LLM input ---------------------------------------------------
     # Standardized, LLM-ready payload built from the validated findings
     # (not the raw diagnostic evidence) - see ai-reasoning/README.md ->
-    # "LLM Input". The Cloud LLM itself isn't wired up yet (next phase),
-    # so we just build the payload here for now.
+    # "LLM Input".
     llm_input = build_llm_input(state, validated_findings)
 
-    # TEMPORARY: print the exact payload that will be sent to the Cloud LLM
-    # once that integration lands, so it can be inspected/verified during
-    # development. Remove this print once llm/client.py actually calls out
-    # to the LLM.
+    # TEMPORARY: print the exact payload sent to the Cloud LLM, so it can
+    # be inspected/verified during development.
     print("\n[final_diagnosis_agent] LLM input (temporary debug print):")
     print(json.dumps(llm_input, indent=2, default=str))
     print()
+
+    # --- LLM enhancement (optional, best-effort) ----------------------
+    # diagnose() never raises - on any failure it returns None and we keep
+    # the deterministic result computed above untouched.
+    enhanced = _llm_client.diagnose(llm_input, validated_findings)
+    if enhanced is not None:
+        print("[final_diagnosis_agent] using LLM-enhanced diagnosis")
+        diagnosis_fields = enhanced
+    else:
+        print("[final_diagnosis_agent] using deterministic diagnosis (LLM unavailable or result rejected)")
+        diagnosis_fields = deterministic
+
+    diagnosis = {
+        "job_id": state.get("job_id"),
+        "target": state.get("target"),
+        **diagnosis_fields,
+    }
 
     return {"diagnosis": diagnosis, "llm_input": llm_input}

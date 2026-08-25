@@ -17,8 +17,8 @@ services:
     image: postgres:16-alpine
     container_name: agentic-noc-postgres
     environment:
-      POSTGRES_USER: infrapilot
-      POSTGRES_PASSWORD: infrapilot
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: gprpost
       POSTGRES_DB: infrapilot
     ports:
       - "5432:5432"
@@ -36,7 +36,7 @@ services:
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: postgresql+psycopg2://infrapilot:infrapilot@postgres:5432/infrapilot
+      DATABASE_URL: postgresql+psycopg2://postgres:gprpost@localhost:5432/infrapilot
       JWT_SECRET_KEY: change-me-in-production
       DIAGNOSTICS_ENGINE_DIR: /diagnostics-engine
       DIAGNOSTICS_ENGINE_PYTHON: python3

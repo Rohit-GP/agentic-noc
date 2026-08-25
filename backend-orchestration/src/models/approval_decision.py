@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, String, Text
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -21,9 +21,16 @@ from src.core.database import Base
 
 class ApprovalDecision(Base):
     __tablename__ = "approval_decisions"
+    __table_args__ = (
+        CheckConstraint("decision IN ('APPROVED','REJECTED')", name="chk_approval_decision"),
+    )
 
     approval_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    job_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("diagnosis_jobs.job_id"), nullable=False)
+    job_id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("diagnosis_jobs.job_id", ondelete="CASCADE"), nullable=False
+    )
+    # Not cascade-deleted from users on purpose - deleting a user shouldn't
+    # silently erase the historical record of who approved what.
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.user_id"), nullable=False)
 
     decision: Mapped[str] = mapped_column(String(16), nullable=False)  # APPROVED | REJECTED

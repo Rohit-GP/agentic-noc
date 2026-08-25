@@ -12,13 +12,12 @@ the in-memory diagnosis that was already printed/logged.
 
 from __future__ import annotations
 
-import json
 import logging
 
 from sqlalchemy import select, update
 
 from src.graph.state import GraphState
-from src.persistence.db import diagnosis_jobs, hypotheses, hypothesis_evidence
+from src.persistence.db import diagnosis_jobs, hypotheses, hypothesis_evidence, job_recommendations
 
 logger = logging.getLogger("persistence")
 
@@ -45,9 +44,14 @@ def save_diagnosis(session, final_state: GraphState) -> bool:
                 status="COMPLETED",
                 aggregate_confidence=diagnosis.get("confidence"),
                 root_cause=diagnosis.get("root_cause"),
-                recommendations=json.dumps(diagnosis.get("recommendations", [])),
             )
         )
+
+        # One row per recommendation (job_recommendations is a normalized
+        # 1:N table, not a JSON blob column - see backend-orchestration's
+        # models/job_recommendation.py for why).
+        for recommendation in diagnosis.get("recommendations", []):
+            session.execute(job_recommendations.insert().values(job_id=job_id, recommendation=recommendation))
 
         for h in diagnosis.get("hypotheses", []):
             result = session.execute(
@@ -61,8 +65,16 @@ def save_diagnosis(session, final_state: GraphState) -> bool:
             )
             hypothesis_id = result.inserted_primary_key[0]
 
-            evidence_id = h.get("evidence_id")
-            if evidence_id:
+            # A hypothesis can be backed by more than one piece of evidence
+            # - e.g. the LLM enhancement layer combining "memory" and
+            # "http" findings into one root cause (see
+            # src/llm/client.py's rule 8) - so this is a proper 1:N write
+            # into the many-to-many hypothesis_evidence table, not just a
+            # single link. `evidence_ids` is always present (the
+            # deterministic path sets it to a one-item list); `evidence_id`
+            # is kept only as a legacy single-value fallback.
+            evidence_ids = h.get("evidence_ids") or ([h["evidence_id"]] if h.get("evidence_id") else [])
+            for evidence_id in evidence_ids:
                 session.execute(
                     hypothesis_evidence.insert().values(
                         hypothesis_id=hypothesis_id,
@@ -73,8 +85,8 @@ def save_diagnosis(session, final_state: GraphState) -> bool:
 
         session.commit()
         logger.info(
-            "persistence: job=%s COMPLETED (%d hypotheses persisted)",
-            job_id, len(diagnosis.get("hypotheses", [])),
+            "persistence: job=%s COMPLETED (%d hypotheses, %d recommendations persisted)",
+            job_id, len(diagnosis.get("hypotheses", [])), len(diagnosis.get("recommendations", [])),
         )
         return True
 

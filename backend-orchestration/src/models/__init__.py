@@ -5,6 +5,7 @@ from src.models.evidence import Evidence
 from src.models.hypothesis import Hypothesis
 from src.models.hypothesis_evidence import HypothesisEvidence
 from src.models.approval_decision import ApprovalDecision
+from src.models.job_recommendation import JobRecommendation
 
 __all__ = [
     "User",
@@ -14,4 +15,5 @@ __all__ = [
     "Hypothesis",
     "HypothesisEvidence",
     "ApprovalDecision",
+    "JobRecommendation",
 ]

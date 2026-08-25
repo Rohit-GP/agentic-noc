@@ -16,7 +16,9 @@ and API reference.
   engine/session), `security.py` (bcrypt password hashing + JWT).
 - `models/` — SQLAlchemy ORM models for all 7 entities in the class
   diagram: `User`, `Target`, `DiagnosisJob`, `Evidence`, `Hypothesis`,
-  `HypothesisEvidence`, `ApprovalDecision`.
+  `HypothesisEvidence`, `ApprovalDecision` — plus `JobRecommendation`,
+  a normalization table (not a new domain entity - see
+  `docs/backend.md` §5.1 for why). 8 physical tables, 7 logical entities.
 - `schemas/` — Pydantic request/response models.
 - `services/` — business logic: `auth_service`, `job_service` (the
   DiagnosisJob lifecycle), `approval_service` (the safety gate),
@@ -62,7 +64,10 @@ that directory) since it isn't containerized yet.
   class diagram - see `src/models/diagnosis_job.py` for why.
 - **Schema bootstrap via `Base.metadata.create_all()`**, not Alembic
   migrations - fine for a prototype, would need real migrations before
-  any production use.
+  any production use. Since `create_all()` only creates missing tables
+  and never alters existing ones, changing a model on a database that
+  already has that table (e.g. adding the CHECK constraints below) needs
+  a manual `DROP TABLE`/recreate on that database first.
 - **No auth on the WebSocket endpoint** - a production version should
   validate a JWT passed as a query param before accepting the connection.
 - **Swagger's built-in "Authorize" button won't authenticate** since

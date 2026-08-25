@@ -19,7 +19,6 @@ actually knows the outcome.
 
 from __future__ import annotations
 
-import json
 import logging
 
 from sqlalchemy import select
@@ -133,7 +132,11 @@ def get_job_with_details(db: Session, job_id: str) -> DiagnosisJob:
     job = db.scalar(
         select(DiagnosisJob)
         .where(DiagnosisJob.job_id == job_id)
-        .options(selectinload(DiagnosisJob.evidence), selectinload(DiagnosisJob.hypotheses).selectinload(Hypothesis.evidence_links))
+        .options(
+            selectinload(DiagnosisJob.evidence),
+            selectinload(DiagnosisJob.hypotheses).selectinload(Hypothesis.evidence_links),
+            selectinload(DiagnosisJob.job_recommendations),
+        )
     )
     if job is None:
         raise JobNotFoundError(job_id)
@@ -148,7 +151,10 @@ def list_jobs(db: Session, user_id: int | None = None, limit: int = 50) -> list[
 
 
 def to_job_response(job: DiagnosisJob) -> DiagnosisJobResponse:
-    recommendations = json.loads(job.recommendations) if job.recommendations else None
+    # job_recommendations is normalized (one row per recommendation - see
+    # models/job_recommendation.py) rather than a JSON-encoded column, so
+    # this is a plain relationship read, not a decode step.
+    recommendations = [r.recommendation for r in job.job_recommendations] or None
     return DiagnosisJobResponse(
         job_id=job.job_id,
         user_id=job.user_id,
