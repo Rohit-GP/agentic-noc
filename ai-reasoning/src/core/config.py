@@ -63,7 +63,7 @@ class DatabaseConfig:
 
     database_url: str = os.getenv(
         "DATABASE_URL",
-        "postgresql+psycopg2://infrapilot:infrapilot@localhost:5432/infrapilot",
+        "postgresql+psycopg2://postgres:gprport@localhost:5432/infrapilot",
     )
 
 
