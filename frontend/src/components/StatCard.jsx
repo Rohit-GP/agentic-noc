@@ -1,0 +1,49 @@
+import {
+  Activity,
+  Server,
+  Clock3,
+  Users
+} from "lucide-react";
+
+const icons = {
+  status: Activity,
+  root: Server,
+  mttr: Clock3,
+  agents: Users
+};
+
+export default function StatCard({
+  type,
+  title,
+  value,
+  subtitle,
+  variant = ""
+}) {
+  const Icon = icons[type];
+
+  return (
+    <div className="stat-card">
+
+      <div className={`stat-icon ${variant}`}>
+        <Icon size={27} strokeWidth={1.8} />
+      </div>
+
+      <div className="stat-content">
+
+        <div className="stat-title">
+          {title}
+        </div>
+
+        <div className={`stat-value ${variant}`}>
+          {value}
+        </div>
+
+        <div className="stat-subtitle">
+          {subtitle}
+        </div>
+
+      </div>
+
+    </div>
+  );
+}

@@ -1,0 +1,124 @@
+const API_URL =
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+
+async function request(endpoint, options = {}) {
+  const token = localStorage.getItem("access_token");
+
+  const headers = {
+    "Content-Type": "application/json",
+    ...(options.headers || {}),
+  };
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    ...options,
+    headers,
+  });
+
+  if (!response.ok) {
+    let message = "Request failed";
+
+    try {
+      const data = await response.json();
+      message = data.detail || message;
+    } catch {
+      // Ignore invalid JSON responses
+    }
+
+    throw new Error(message);
+  }
+
+  if (response.status === 204) {
+    return null;
+  }
+
+  return response.json();
+}
+
+
+// ===============================
+// AUTH
+// ===============================
+
+export const login = (email, password) =>
+  request("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({
+      email,
+      password,
+    }),
+  });
+
+
+// ===============================
+// TARGETS
+// ===============================
+
+export const getTargets = () =>
+  request("/api/targets");
+
+export const getTarget = (targetId) =>
+  request(`/api/targets/${targetId}`);
+
+
+// ===============================
+// DIAGNOSIS JOBS
+// ===============================
+
+export const getDiagnosisJobs = () =>
+  request("/api/diagnosis-jobs");
+
+export const getDiagnosisJob = (jobId) =>
+  request(`/api/diagnosis-jobs/${jobId}`);
+
+export const createDiagnosis = (targetId) =>
+  request("/api/diagnosis-jobs", {
+    method: "POST",
+    body: JSON.stringify({
+      target_id: targetId,
+    }),
+  });
+
+export const getEvidence = (jobId) =>
+  request(`/api/diagnosis-jobs/${jobId}/evidence`);
+
+export const getHypotheses = (jobId) =>
+  request(`/api/diagnosis-jobs/${jobId}/hypotheses`);
+
+
+// ===============================
+// APPROVAL
+// ===============================
+
+export const submitApproval = (
+  jobId,
+  decision,
+  remediationAction
+) =>
+  request(`/api/diagnosis-jobs/${jobId}/approval`, {
+    method: "POST",
+    body: JSON.stringify({
+      decision,
+      remediation_action: remediationAction,
+    }),
+  });
+
+
+// ===============================
+// WEBSOCKET
+// ===============================
+
+export function createJobSocket(jobId) {
+  const wsProtocol =
+    window.location.protocol === "https:" ? "wss:" : "ws:";
+
+  const backendHost =
+    new URL(API_URL).host;
+
+  return new WebSocket(
+    `${wsProtocol}//${backendHost}/ws/jobs/${jobId}`
+  );
+}
