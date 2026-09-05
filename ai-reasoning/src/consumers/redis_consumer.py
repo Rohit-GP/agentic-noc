@@ -21,8 +21,10 @@ from typing import Any
 
 import redis
 
-from src.core.config import ReasoningConfig, RedisConfig
+from src.core.config import DatabaseConfig, ReasoningConfig, RedisConfig
 from src.graph.workflow import run_workflow
+from src.persistence.db import get_session_factory
+from src.persistence.repository import save_diagnosis
 
 
 @dataclass
@@ -45,11 +47,17 @@ class _JobAccumulator:
 
 
 class RedisConsumer:
-    def __init__(self, redis_config: RedisConfig | None = None, reasoning_config: ReasoningConfig | None = None):
+    def __init__(
+        self,
+        redis_config: RedisConfig | None = None,
+        reasoning_config: ReasoningConfig | None = None,
+        database_config: DatabaseConfig | None = None,
+    ):
         self.redis_config = redis_config or RedisConfig()
         self.reasoning_config = reasoning_config or ReasoningConfig()
         self._client: redis.Redis | None = None
         self._jobs: dict[str, _JobAccumulator] = {}
+        self._session_factory = get_session_factory(database_config)
 
     # --- connection setup -------------------------------------------------
     def _get_client(self) -> redis.Redis:
@@ -132,12 +140,20 @@ class RedisConsumer:
     def _run_workflow(self, job_id: str, job: _JobAccumulator) -> None:
         try:
             final_state = run_workflow(job_id=job_id, target=job.target, evidence=job.evidence)
-        except Exception as exc:  # noqa: BLE001 - keep the consumer alive across a bad job
+        except Exception as exc:
             print(f"[reasoning] ERROR: workflow failed for job={job_id}: {exc}")
             return
 
         diagnosis = final_state.get("diagnosis", {})
         print(f"[reasoning] job={job_id} diagnosis: {json.dumps(diagnosis, indent=2, default=str)}")
+
+        print(f"[DEBUG] about to call save_diagnosis for job={job_id}")  # TEMP
+        session = self._session_factory()
+        try:
+            result = save_diagnosis(session, final_state)
+            print(f"[DEBUG] save_diagnosis returned: {result}")  # TEMP
+        finally:
+            session.close()
         
 if __name__ == "__main__":
     RedisConsumer().run()

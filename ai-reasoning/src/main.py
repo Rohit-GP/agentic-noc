@@ -9,7 +9,11 @@ diagnostics job and runs the LangGraph reasoning workflow once each job's
 evidence set is complete (see src/consumers/redis_consumer.py).
 """
 
+
 from __future__ import annotations
+
+import logging
+logging.basicConfig(level=logging.INFO)
 
 import sys
 

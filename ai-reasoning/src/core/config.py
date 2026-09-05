@@ -55,29 +55,21 @@ class ReasoningConfig:
 @dataclass
 class DatabaseConfig:
     """Same Postgres database the FastAPI backend (backend-orchestration)
-    writes to - see that service's src/core/config.py::Settings.database_url
-    for the schema this must match (DiagnosisJob / Hypothesis /
-    HypothesisEvidence). Kept as a separate lightweight config here rather
-    than importing the backend's SQLAlchemy models directly, since these
-    are two independently deployed services with separate dependencies."""
+    writes to. Kept as a separate lightweight config here rather than
+    importing the backend's SQLAlchemy models directly, since these are
+    two independently deployed services with separate dependencies."""
 
     database_url: str = os.getenv(
         "DATABASE_URL",
-        "postgresql+psycopg2://postgres:gprport@localhost:5432/infrapilot",
-    )
+        "postgresql+psycopg2://postgres:postgres@localhost:5432/infrapilot",
+    )  # generic placeholder default only - real credentials belong in .env
 
 
 @dataclass
 class LLMConfig:
-    """Cloud LLM enhancement layer settings (see src/llm/client.py).
+    """Cloud LLM enhancement layer settings (see src/llm/client.py)."""
 
-    Absent an API key, CloudLLMClient.diagnose() short-circuits and
-    returns None, and final_diagnosis_agent falls back to its
-    deterministic diagnosis - the LLM step is an optional enhancement,
-    never a hard dependency for a job to complete.
-    """
-
-    api_key: str | None = os.getenv("ANTHROPIC_API_KEY") or None
-    model: str = os.getenv("LLM_MODEL", "claude-sonnet-4-6")
+    api_key: str | None = os.getenv("GROQ_API_KEY") or None
+    model: str = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
     max_tokens: int = int(os.getenv("LLM_MAX_TOKENS", "1024"))
     timeout_s: float = float(os.getenv("LLM_TIMEOUT_S", "30"))

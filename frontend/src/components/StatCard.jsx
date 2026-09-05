@@ -1,15 +1,15 @@
 import {
   Activity,
   Server,
-  Clock3,
-  Users
+  Percent,
+  Database
 } from "lucide-react";
 
 const icons = {
   status: Activity,
   root: Server,
-  mttr: Clock3,
-  agents: Users
+  confidence: Percent,
+  evidence: Database
 };
 
 export default function StatCard({

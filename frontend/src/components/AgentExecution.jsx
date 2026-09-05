@@ -3,7 +3,8 @@ import {
   Server,
   Flame,
   Search,
-  ShieldCheck
+  ShieldCheck,
+  Bot
 } from "lucide-react";
 
 const icons = {
@@ -16,12 +17,16 @@ const icons = {
 
 export default function AgentExecution({ agents }) {
 
+  if (!agents || agents.length === 0) {
+    return <div className="empty-state">No probes have reported yet.</div>;
+  }
+
   return (
     <div className="agent-execution">
 
       {agents.map((agent) => {
 
-        const Icon = icons[agent.type];
+        const Icon = icons[agent.type] || Bot;
 
         return (
           <div
@@ -66,10 +71,6 @@ export default function AgentExecution({ agents }) {
               </div>
 
             </div>
-
-            <button className="details-button">
-              View Details
-            </button>
 
           </div>
         );

@@ -10,7 +10,7 @@ sqlalchemy==2.0.36
 psycopg2-binary==2.9.10
 
 # --- Cloud LLM enhancement layer (optional - see src/llm/client.py) ---
-anthropic==0.40.0
+groq==0.13.0
 
 # --- Testing ---
 pytest==8.3.2

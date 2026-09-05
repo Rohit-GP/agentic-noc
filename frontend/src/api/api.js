@@ -23,12 +23,19 @@ async function request(endpoint, options = {}) {
 
     try {
       const data = await response.json();
-      message = data.detail || message;
+      message =
+        typeof data.detail === "string"
+          ? data.detail
+          : Array.isArray(data.detail)
+          ? data.detail.map((d) => d.msg).join(", ")
+          : message;
     } catch {
       // Ignore invalid JSON responses
     }
 
-    throw new Error(message);
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
   }
 
   if (response.status === 204) {
@@ -52,6 +59,14 @@ export const login = (email, password) =>
     }),
   });
 
+export const register = (name, email, password, role = "USER") =>
+  request("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify({ name, email, password, role }),
+  });
+
+export const getMe = () => request("/api/auth/me");
+
 
 // ===============================
 // TARGETS
@@ -62,6 +77,12 @@ export const getTargets = () =>
 
 export const getTarget = (targetId) =>
   request(`/api/targets/${targetId}`);
+
+export const createTarget = (name, identifier, type = "SERVER") =>
+  request("/api/targets", {
+    method: "POST",
+    body: JSON.stringify({ name, identifier, type }),
+  });
 
 
 // ===============================
@@ -78,7 +99,7 @@ export const createDiagnosis = (targetId) =>
   request("/api/diagnosis-jobs", {
     method: "POST",
     body: JSON.stringify({
-      target_id: targetId,
+      target_id: Number(targetId),
     }),
   });
 
@@ -122,3 +143,13 @@ export function createJobSocket(jobId) {
     `${wsProtocol}//${backendHost}/ws/jobs/${jobId}`
   );
 }
+
+// ===============================
+// TOKEN HELPERS
+// ===============================
+
+export const setToken = (token) => localStorage.setItem("access_token", token);
+export const clearToken = () => localStorage.removeItem("access_token");
+export const hasToken = () => Boolean(localStorage.getItem("access_token"));
+
+export { API_URL };

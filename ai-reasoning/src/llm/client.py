@@ -216,30 +216,30 @@ class CloudLLMClient:
 
     def _get_client(self):
         if self._client is None:
-            import anthropic  # local import - keeps this an optional dependency
+            import groq  # local import - keeps this an optional dependency
 
-            self._client = anthropic.Anthropic(api_key=self.config.api_key, timeout=self.config.timeout_s)
+            self._client = groq.Groq(api_key=self.config.api_key, timeout=self.config.timeout_s)
         return self._client
 
     def diagnose(self, llm_input: dict[str, Any], validated_findings: list[dict[str, Any]]) -> dict[str, Any] | None:
-        """Returns a normalized diagnosis dict (same shape
-        final_diagnosis_agent produces deterministically), or None if the
-        LLM enhancement isn't available/usable for this job."""
         if not self.config.api_key:
             logger.info("llm_client: no API key configured, skipping LLM enhancement")
             return None
 
         try:
             client = self._get_client()
-            response = client.messages.create(
+            response = client.chat.completions.create(
                 model=self.config.model,
                 max_tokens=self.config.max_tokens,
-                system=SYSTEM_PROMPT,
-                messages=[{"role": "user", "content": _build_user_prompt(llm_input)}],
+                response_format={"type": "json_object"},  # forces valid JSON output
+                messages=[
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": _build_user_prompt(llm_input)},
+                ],
             )
-            text = "".join(block.text for block in response.content if getattr(block, "type", None) == "text")
+            text = response.choices[0].message.content
             parsed = json.loads(text)
-        except Exception as exc:  # noqa: BLE001 - any failure here means "fall back", never crash the job
+        except Exception as exc:  # noqa: BLE001
             logger.warning("llm_client: LLM call failed (%s) - falling back to deterministic diagnosis", exc)
             return None
 
