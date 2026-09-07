@@ -30,7 +30,7 @@ export default function AgentExecution({ agents }) {
 
         return (
           <div
-            className="agent-row"
+            className={`agent-row status-${agent.status.toLowerCase().replace(/\s+/g, "-")}`}
             key={agent.name}
           >
 

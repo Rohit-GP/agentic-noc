@@ -92,6 +92,9 @@ export const createTarget = (name, identifier, type = "SERVER") =>
 export const getDiagnosisJobs = () =>
   request("/api/diagnosis-jobs");
 
+export const getUserDiagnosisJobs = (userId) =>
+  request(`/api/diagnosis-jobs/user/${userId}`);
+
 export const getDiagnosisJob = (jobId) =>
   request(`/api/diagnosis-jobs/${jobId}`);
 
@@ -139,9 +142,9 @@ export function createJobSocket(jobId) {
   const backendHost =
     new URL(API_URL).host;
 
-  return new WebSocket(
-    `${wsProtocol}//${backendHost}/ws/jobs/${jobId}`
-  );
+  const token = localStorage.getItem("access_token");
+  const query = token ? `?token=${encodeURIComponent(token)}` : "";
+  return new WebSocket(`${wsProtocol}//${backendHost}/ws/jobs/${jobId}${query}`);
 }
 
 // ===============================

@@ -17,12 +17,13 @@ export default function StatCard({
   title,
   value,
   subtitle,
-  variant = ""
+  variant = "",
+  status = ""
 }) {
   const Icon = icons[type];
 
   return (
-    <div className="stat-card">
+    <div className={`stat-card ${status ? `status-${status.toLowerCase()}` : ""}`}>
 
       <div className={`stat-icon ${variant}`}>
         <Icon size={27} strokeWidth={1.8} />

@@ -14,7 +14,7 @@ function initials(name) {
     .join("");
 }
 
-export default function Header({ onLogout, user }) {
+export default function Header({ onLogout, onGoHome, user, title = "Diagnoses" }) {
   // "System Healthy" in the original design had no data behind it - this
   // polls the real GET /health endpoint instead of hardcoding the label.
   const [healthy, setHealthy] = useState(null);
@@ -45,8 +45,10 @@ export default function Header({ onLogout, user }) {
     <header className="top-header">
 
       <div className="breadcrumb">
-        <ArrowLeft size={20} />
-        <span>Diagnoses</span>
+        <button className="header-back-button" type="button" onClick={onGoHome} aria-label="Go to Home">
+          <ArrowLeft size={20} />
+        </button>
+        <span>{title}</span>
       </div>
 
       <div className="header-right">

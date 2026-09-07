@@ -9,7 +9,6 @@ import NextSteps from "./NextSteps";
 import {
   getTargets,
   createTarget,
-  getDiagnosisJobs,
   getDiagnosisJob,
   createDiagnosis,
   submitApproval,
@@ -28,9 +27,7 @@ import {
 
 const POLL_INTERVAL_MS = 4000;
 
-export default function DiagnosisPage({ isAdmin, onUnauthorized }) {
-  const [jobs, setJobs] = useState([]);
-  const [selectedJobId, setSelectedJobId] = useState(null);
+export default function DiagnosisPage({ isAdmin, initialJobId, startNew = false, onUnauthorized }) {
   const [job, setJob] = useState(null);
 
   const [targetsById, setTargetsById] = useState({});
@@ -40,8 +37,10 @@ export default function DiagnosisPage({ isAdmin, onUnauthorized }) {
   const [connectionError, setConnectionError] = useState(null);
 
   const [targetIdentifier, setTargetIdentifier] = useState("");
-  const [showNewDiagnosis, setShowNewDiagnosis] = useState(false);
+  const [showNewDiagnosis, setShowNewDiagnosis] = useState(startNew);
   const [creating, setCreating] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState(null);
 
   const [activeTab, setActiveTab] = useState("overview");
 
@@ -65,7 +64,7 @@ export default function DiagnosisPage({ isAdmin, onUnauthorized }) {
     setConnectionError(err.message || "Could not reach the backend.");
   }
 
-  // ---- initial load: targets first (job rows need target names), then jobs ----
+  // ---- initial load: the Diagnoses route intentionally starts blank. ----
   useEffect(() => {
     (async () => {
       let map = {};
@@ -82,7 +81,11 @@ export default function DiagnosisPage({ isAdmin, onUnauthorized }) {
         }
         // targets failing isn't fatal - the "new diagnosis" picker just stays empty
       }
-      await loadJobs(map);
+      if (initialJobId) {
+        await selectJob(initialJobId, map);
+      } else {
+        setLoading(false);
+      }
     })();
 
     return () => {
@@ -92,27 +95,8 @@ export default function DiagnosisPage({ isAdmin, onUnauthorized }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function loadJobs(targetMap = targetsByIdRef.current) {
-    setLoading(true);
-    try {
-      const data = await getDiagnosisJobs();
-      setJobs(data);
-      setConnectionError(null);
-      const latestId = data?.[0]?.job_id;
-      if (latestId) {
-        await selectJob(latestId, targetMap);
-      } else {
-        setLoading(false);
-      }
-    } catch (err) {
-      handleAuthOrConnectionError(err);
-      setLoading(false);
-    }
-  }
-
   async function selectJob(jobId, targetMap = targetsByIdRef.current) {
     if (!jobId) return;
-    setSelectedJobId(jobId);
     setActiveTab("overview");
     setApprovalMessage(null);
     setRemediationAction("");
@@ -151,7 +135,11 @@ export default function DiagnosisPage({ isAdmin, onUnauthorized }) {
     pollRef.current = setInterval(() => refreshJob(jobId), POLL_INTERVAL_MS);
   }
 
-  async function refreshJob(jobId) {
+  async function refreshJob(jobId, manual = false) {
+    if (manual) {
+      setRefreshing(true);
+      setRefreshError(null);
+    }
     try {
       const raw = await getDiagnosisJob(jobId);
       setJob(normalizeJob(raw, targetsByIdRef.current));
@@ -162,7 +150,10 @@ export default function DiagnosisPage({ isAdmin, onUnauthorized }) {
       }
     } catch (err) {
       if (err.status === 401) onUnauthorized?.();
-      // otherwise: transient failure during polling, keep last known state
+      else if (manual) setRefreshError(err.message || "Could not refresh this diagnosis.");
+      // Polling errors retain the last known job state and retry on the next interval.
+    } finally {
+      if (manual) setRefreshing(false);
     }
   }
 
@@ -196,8 +187,6 @@ export default function DiagnosisPage({ isAdmin, onUnauthorized }) {
       }
 
       const res = await createDiagnosis(target.id);
-      const jobsList = await getDiagnosisJobs();
-      setJobs(jobsList);
       setTargetIdentifier("");
       setShowNewDiagnosis(false);
       if (res?.job_id) await selectJob(res.job_id);
@@ -256,7 +245,7 @@ export default function DiagnosisPage({ isAdmin, onUnauthorized }) {
             <p>{connectionError}</p>
           </div>
           <div className="banner-actions">
-            <button className="secondary-button" onClick={() => loadJobs()}>
+            <button className="secondary-button" onClick={() => selectJob(initialJobId)}>
               <RefreshCw size={14} /> Retry
             </button>
           </div>
@@ -268,11 +257,10 @@ export default function DiagnosisPage({ isAdmin, onUnauthorized }) {
   if (!job) {
     return (
       <div className="page-content">
-        <div className="empty-state">
-          <p>No diagnosis jobs yet.</p>
-          <button className="primary-button" onClick={() => setShowNewDiagnosis(true)}>
-            <Plus size={14} /> Start a diagnosis
-          </button>
+        <div className="new-diagnosis-intro">
+          <span className="eyebrow">Diagnostics</span>
+          <h1>Start a new diagnosis</h1>
+          <p>Enter a hostname or IP address to collect evidence and generate a diagnosis.</p>
         </div>
         {renderNewDiagnosisPanel()}
       </div>
@@ -305,25 +293,13 @@ export default function DiagnosisPage({ isAdmin, onUnauthorized }) {
         </div>
 
         <div className="header-actions">
-          {jobs.length > 0 && (
-            <select
-              className="job-select"
-              value={selectedJobId || ""}
-              onChange={(e) => selectJob(e.target.value)}
-            >
-              {jobs.map((j) => {
-                const t = targetsById[j.target_id];
-                const label = t?.name || t?.identifier || `Target #${j.target_id}`;
-                return (
-                  <option key={j.job_id} value={j.job_id}>
-                    {label} — {j.status}
-                  </option>
-                );
-              })}
-            </select>
-          )}
-          <button className="secondary-button" onClick={() => refreshJob(job.id)}>
-            <RefreshCw size={14} /> Refresh
+          <span className={`job-status-pill ${job.status?.toLowerCase()}`}>
+            <span className="job-status-dot" />
+            {formatJobStatus(job.status)}
+          </span>
+          <button className="secondary-button" disabled={refreshing} onClick={() => refreshJob(job.id, true)}>
+            <RefreshCw className={refreshing ? "is-spinning" : ""} size={14} />
+            {refreshing ? "Refreshing..." : "Refresh"}
           </button>
           <button className="primary-button" onClick={() => setShowNewDiagnosis((v) => !v)}>
             <Plus size={14} /> New Diagnosis
@@ -332,9 +308,10 @@ export default function DiagnosisPage({ isAdmin, onUnauthorized }) {
       </div>
 
       {renderNewDiagnosisPanel()}
+      {refreshError && <div className="refresh-error" role="alert">{refreshError}</div>}
 
       <div className="stat-grid">
-        <StatCard type="status" title="Job Status" value={job.status} variant="orange" />
+        <StatCard type="status" title="Job Status" value={formatJobStatus(job.status)} variant="orange" status={job.status} />
         <StatCard
           type="root"
           title="Root Cause"
@@ -409,7 +386,7 @@ export default function DiagnosisPage({ isAdmin, onUnauthorized }) {
               {job.evidence.length > 0 && (
                 <div className="evidence-table">
                   {job.evidence.map((e) => (
-                    <div className="evidence-row" key={e.id}>
+                    <div className={`evidence-row status-${e.status || "unknown"}`} key={e.id}>
                       <span className="evidence-probe">{e.probeType}</span>
                       <span>{e.result || "—"}</span>
                       <span className="status-badge">{e.status || "—"}</span>
@@ -533,4 +510,15 @@ export default function DiagnosisPage({ isAdmin, onUnauthorized }) {
       </div>
     );
   }
+}
+
+function formatJobStatus(status) {
+  const labels = {
+    QUEUED: "Queued",
+    RUNNING: "Running",
+    AWAITING_DIAGNOSIS: "Waiting",
+    COMPLETED: "Completed",
+    FAILED: "Failed",
+  };
+  return labels[status] || status || "Unknown";
 }

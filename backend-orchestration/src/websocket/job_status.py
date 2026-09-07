@@ -22,6 +22,8 @@ import logging
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from src.core.database import SessionLocal
+from src.core.security import decode_access_token
+from src.models.user import User
 from src.services import job_service
 from src.services.job_service import JobNotFoundError
 
@@ -41,6 +43,25 @@ def set_main_loop(loop: asyncio.AbstractEventLoop) -> None:
 
 @router.websocket("/ws/jobs/{job_id}")
 async def job_status_socket(websocket: WebSocket, job_id: str):
+    token = websocket.query_params.get("token")
+    if not token:
+        await websocket.close(code=1008)
+        return
+
+    db = SessionLocal()
+    try:
+        user_id = int(decode_access_token(token).get("sub"))
+        current_user = db.get(User, user_id)
+        job = job_service.get_job(db, job_id)
+        if current_user is None or (current_user.role != "ADMIN" and job.user_id != current_user.user_id):
+            await websocket.close(code=1008)
+            return
+    except Exception:  # Invalid token or unknown job must not disclose job state.
+        await websocket.close(code=1008)
+        return
+    finally:
+        db.close()
+
     await websocket.accept()
     _connections.setdefault(job_id, []).append(websocket)
 
