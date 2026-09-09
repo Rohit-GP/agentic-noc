@@ -39,7 +39,7 @@ def get_current_user(
         raise credentials_error
 
     user = db.get(User, int(user_id))
-    if user is None:
+    if user is None or payload.get("sv") != user.session_version:
         raise credentials_error
 
     return user

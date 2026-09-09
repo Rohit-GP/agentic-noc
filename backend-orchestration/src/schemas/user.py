@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class UserResponse(BaseModel):
@@ -13,3 +13,14 @@ class UserResponse(BaseModel):
     email: str
     role: str
     created_at: datetime
+
+
+class ProfileUpdateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    email: EmailStr
+    # Omission (or an empty value from an older client) means no password change.
+    password: str | None = Field(default=None, min_length=8, max_length=128)
+
+
+class RoleUpdateRequest(BaseModel):
+    role: str = Field(pattern="^(USER|ADMIN)$")

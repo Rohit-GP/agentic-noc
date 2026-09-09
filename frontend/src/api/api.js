@@ -67,6 +67,26 @@ export const register = (name, email, password, role = "USER") =>
 
 export const getMe = () => request("/api/auth/me");
 
+export const logout = () => request("/api/auth/logout", { method: "POST" });
+
+// ===============================
+// USERS / SETTINGS
+// ===============================
+
+export const updateMyProfile = (name, email, password) =>
+  request("/api/users/me", {
+    method: "PATCH",
+    body: JSON.stringify({ name, email, ...(password ? { password } : {}) }),
+  });
+
+export const getUsers = () => request("/api/users");
+
+export const updateUserRole = (userId, role) =>
+  request(`/api/users/${userId}/role`, {
+    method: "PATCH",
+    body: JSON.stringify({ role }),
+  });
+
 
 // ===============================
 // TARGETS

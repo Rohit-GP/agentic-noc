@@ -1,4 +1,4 @@
-import { Activity, Clock3, Home } from "lucide-react";
+import { Activity, Clock3, Home, Settings } from "lucide-react";
 
 // Only nav item kept: this SPA has exactly one real view (the diagnosis
 // job dashboard). The other items in the original design (Incidents,
@@ -9,6 +9,7 @@ export default function Sidebar({ path, onNavigate }) {
     { label: "Home", icon: Home, href: "/" },
     { label: "History", icon: Clock3, href: "/history" },
     { label: "Diagnoses", icon: Activity, href: "/diagnoses" },
+    { label: "Settings", icon: Settings, href: "/settings" },
   ];
   return (
     <aside className="sidebar">
@@ -31,7 +32,7 @@ export default function Sidebar({ path, onNavigate }) {
 
       <nav className="main-navigation" aria-label="Primary navigation">
         {items.map(({ label, icon: Icon, href }) => {
-          const active = href === "/diagnoses" ? path === "/diagnoses" || /^\/diagnoses\/[^/]+$/.test(path) : path === href;
+          const active = href === "/diagnoses" ? path === "/diagnoses" || /^\/diagnoses\/[^/]+$/.test(path) : href === "/settings" ? path === "/settings" || path.startsWith("/settings/") : path === href;
           return <a className={`nav-item ${active ? "active" : ""}`} href={href} key={href} onClick={(event) => { event.preventDefault(); onNavigate(href); }}><Icon size={18} strokeWidth={1.8} /><span>{label}</span></a>;
         })}
       </nav>

@@ -6,7 +6,7 @@ import { login, register, setToken } from "../api/api";
 // no meaningful "skip login" mode against this backend. Registration is
 // included here since /api/auth/register is a real, working endpoint that
 // was otherwise unused by the frontend.
-export default function Login({ onLogin }) {
+export default function Login({ onLogin, initialMessage }) {
   const [mode, setMode] = useState("login"); // "login" | "register"
 
   const [name, setName] = useState("");
@@ -88,7 +88,7 @@ export default function Login({ onLogin }) {
               />
             </label>
 
-            {info && <div className="login-info">{info}</div>}
+            {(info || initialMessage) && <div className="login-info">{info || initialMessage}</div>}
             {error && <div className="login-error">{error}</div>}
 
             <button type="submit" className="primary-button login-submit" disabled={submitting}>

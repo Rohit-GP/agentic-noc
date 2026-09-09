@@ -1299,6 +1299,24 @@ button {
 }
 
 /* =========================
+   SETTINGS
+========================= */
+
+.settings-layout { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 24px; max-width: 1000px; }
+.settings-nav { display: flex; flex-direction: column; align-self: start; gap: 4px; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.settings-nav button { width: 100%; padding: 10px 11px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; text-align: left; }
+.settings-nav button:hover, .settings-nav button.active { background: #edf5ff; color: #075fe8; }
+.settings-nav .settings-logout { margin-top: 8px; border-top: 1px solid var(--line); border-radius: 0; color: var(--red); }
+.settings-panel { min-width: 0; padding: 24px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--surface-shadow); }
+.settings-panel .page-heading { margin-bottom: 20px; }.settings-panel .page-heading h1 { margin: 0 0 6px; }.settings-panel .page-heading p { color: var(--muted); font-size: 12px; }
+.settings-form { display: grid; max-width: 480px; gap: 15px; }
+.settings-form label { display: flex; flex-direction: column; gap: 6px; color: #334155; font-size: 12px; font-weight: 600; }
+.settings-form input, .users-table select { height: 38px; padding: 0 11px; border: 1px solid #d8e0eb; border-radius: 6px; background: #fff; color: var(--ink); font: inherit; font-size: 12px; }
+.settings-form input:focus-visible, .users-table select:focus-visible, .settings-nav button:focus-visible { outline: 3px solid rgba(18, 103, 233, .18); outline-offset: 1px; }
+.field-optional { color: var(--muted); font-weight: 400; }.settings-form .primary-button { justify-content: center; width: fit-content; }
+.users-table-wrap { overflow-x: auto; }.users-table { width: 100%; border-collapse: collapse; font-size: 12px; }.users-table th, .users-table td { padding: 12px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }.users-table th { color: var(--muted); font-size: 10px; letter-spacing: .04em; text-transform: uppercase; }.users-table select:disabled { cursor: not-allowed; color: var(--muted); background: #f8fafc; }.self-badge { display: inline-block; margin-left: 7px; padding: 2px 5px; border-radius: 8px; background: #edf5ff; color: #075fe8; font-size: 9px; font-weight: 700; }
+
+/* =========================
    BANNERS
 ========================= */
 

@@ -21,11 +21,11 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
     return bcrypt.checkpw(plain_password.encode("utf-8"), password_hash.encode("utf-8"))
 
 
-def create_access_token(subject: str, role: str, expires_minutes: int | None = None) -> str:
+def create_access_token(subject: str, role: str, session_version: int = 0, expires_minutes: int | None = None) -> str:
     expire = datetime.now(timezone.utc) + timedelta(
         minutes=expires_minutes if expires_minutes is not None else settings.jwt_expire_minutes
     )
-    payload: dict[str, Any] = {"sub": subject, "role": role, "exp": expire}
+    payload: dict[str, Any] = {"sub": subject, "role": role, "sv": session_version, "exp": expire}
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 
