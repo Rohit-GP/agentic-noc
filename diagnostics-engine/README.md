@@ -1,4 +1,3 @@
-````markdown
 # Diagnostics Engine — Python Probing Engine
 
 The **Diagnostics Engine** is the infrastructure evidence-collection component of **InfraPilot**. It runs diagnostic probes against a target and produces normalized `Evidence` results that can be consumed by the backend orchestration layer and AI reasoning layer.
@@ -21,7 +20,7 @@ Diagnostics Engine
     ├── CPU Probe
     ├── Memory Probe
     └── Disk Probe
-````
+```
 
 ## Role in the InfraPilot Architecture
 
@@ -66,6 +65,19 @@ Each probe produces a normalized evidence result containing information such as:
 * `timestamp`
 
 The normalized evidence format allows different probes to produce results that can be processed consistently by the downstream diagnostic and AI reasoning components.
+
+### Evidence Confidence Scoring
+
+`evidence_confidence` is assigned per probe result by `src/core/confidence.py`, based on the probe's `result_status`:
+
+| Result Status | Base Evidence Confidence |
+|----------------|---------------------------|
+| OK             | 100%                      |
+| DEGRADED       | 80%                       |
+| FAILED         | 60%                       |
+| ERROR          | 30%                       |
+
+High probe latency can further reduce the base score. This gives every individual probe result a reliability score before it is ever passed downstream — the AI Reasoning Layer later combines these per-probe scores into an aggregate diagnosis confidence for a selected root cause.
 
 ## Setup
 
@@ -215,6 +227,4 @@ It does not:
 
 Those responsibilities belong to the **Backend Orchestration** and **AI Reasoning** components.
 
-The engine's responsibility is to collect reliable infrastructure evidence and expose it in a normalized format for downstream processing.
-
-```
+The engine's responsibility is to collect reliable infrastructure evidence — including a per-probe confidence score — and expose it in a normalized format for downstream processing.

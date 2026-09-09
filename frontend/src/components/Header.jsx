@@ -69,15 +69,6 @@ export default function Header({ onLogout, onGoHome, user, title = "Diagnoses" }
                 <span>{user?.email}</span>
                 <span className="profile-role">{user?.role}</span>
               </div>
-              <button
-                className="profile-menu-logout"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onLogout();
-                }}
-              >
-                Log out
-              </button>
             </div>
           )}
         </div>

@@ -51,9 +51,10 @@ The architecture separates **evidence collection**, **AI reasoning**, **API orch
 
 ---
 
-# 2. Architecture
+## 2. Architecture
 
 ```text
+
                          ┌──────────────────────┐
                          │      React UI        │
                          │   Diagnostic Portal  │
@@ -106,7 +107,7 @@ The architecture separates **evidence collection**, **AI reasoning**, **API orch
 | Component              | Responsibility                                                                               |
 | ---------------------- | -------------------------------------------------------------------------------------------- |
 | **React**              | Provides the operator dashboard and visualization                                            |
-| **FastAPI**            | Handles API requests, orchestration, authentication, and communication with backend services |
+| **FastAPI**            | Handles API requests, orchestration, authentication, job lifecycle, WebSocket updates, and the human-in-the-loop approval gate |
 | **Diagnostics Engine** | Executes infrastructure probes and generates structured evidence                             |
 | **Redis Streams**      | Provides asynchronous event-based communication between diagnostics and reasoning services   |
 | **LangGraph**          | Orchestrates specialized reasoning agents                                                    |
@@ -116,7 +117,7 @@ The architecture separates **evidence collection**, **AI reasoning**, **API orch
 
 ---
 
-# 3. Diagnostic Workflow
+## 3. Diagnostic Workflow
 
 A typical diagnosis follows this pipeline:
 
@@ -183,7 +184,7 @@ The AI reasoning layer does not directly perform network or system probes. This 
 
 ---
 
-# 4. Evidence-Driven AI Reasoning
+## 4. Evidence-Driven AI Reasoning
 
 InfraPilot uses a standardized evidence model so that different diagnostic probes can communicate with the reasoning layer in a consistent format.
 
@@ -220,7 +221,7 @@ This structured evidence is published to Redis Streams and consumed by the AI re
 
 ---
 
-# 5. LangGraph AI Reasoning Layer
+## 5. LangGraph AI Reasoning Layer
 
 The reasoning layer uses **LangGraph** to coordinate specialized agents.
 
@@ -287,7 +288,7 @@ Analyzes:
 
 #### Evidence Agent
 
-Correlates observations from multiple diagnostic domains and validates whether the available evidence supports a hypothesis.
+Correlates observations from multiple diagnostic domains and validates whether the available evidence supports a hypothesis. It rejects or qualifies findings that aren't backed by an actual evidence record, which keeps hallucinated conclusions from moving downstream.
 
 #### Supervisor Agent
 
@@ -295,7 +296,7 @@ Coordinates the reasoning workflow and produces the final diagnostic result cont
 
 ---
 
-# 6. Current AI Reasoning Model
+## 6. Current AI Reasoning Model
 
 The current reasoning pipeline is designed to be **deterministic and evidence-backed**.
 
@@ -311,29 +312,42 @@ The system focuses on:
 
 Cloud LLM integration can be added as an additional reasoning capability without changing the overall evidence pipeline.
 
+### Confidence Model
+
+Confidence is calculated in two layers:
+
+* **Evidence confidence** — assigned per probe by the Diagnostics Engine, based on result status (`OK` = 100%, `DEGRADED` = 80%, `FAILED` = 60%, `ERROR` = 30%), further reduced by high latency.
+* **Aggregate diagnosis confidence** — computed by the Final Diagnosis Agent from all evidence corroborating the selected root cause:
+
+$$
+\text{aggregate confidence} = 1 - \prod_{i} (1 - c_i)
+$$
+
+Only non-`OK` (corroborating) findings are included; healthy findings never lower the score. This means several independent probe failures pointing to the same root cause raise confidence rather than diluting it. See `ai-reasoning/README.md` for the full explanation and a worked example.
+
 ---
 
-# 7. Diagnostic Coverage
+## 7. Diagnostic Coverage
 
-## Network
+### Network
 
 * Ping / ICMP reachability
 * DNS resolution
 * TCP port connectivity
 
-## Application
+### Application
 
 * HTTP health checks
 * HTTP response validation
 * SSL/TLS certificate validation
 
-## System
+### System
 
 * CPU utilization
 * Memory utilization
 * Disk utilization
 
-## Observability
+### Observability
 
 * Service health
 * Log monitoring
@@ -342,14 +356,14 @@ The diagnostic engine is designed to be modular, allowing additional probes to b
 
 ---
 
-# 8. Features
+## 8. Features
 
 ### Diagnostic Engine
 
 * Modular Python-based diagnostic probes
 * Asynchronous execution using `asyncio`
 * Network, application, system, and observability diagnostics
-* Standardized evidence generation
+* Standardized evidence generation with per-probe confidence scoring
 
 ### Event-Driven Architecture
 
@@ -361,23 +375,26 @@ The diagnostic engine is designed to be modular, allowing additional probes to b
 
 * LangGraph-based multi-agent workflow
 * Specialized domain agents
-* Evidence correlation
+* Evidence correlation and validation
 * Ranked diagnostic hypotheses
-* Evidence-backed confidence scoring
+* Corroboration-based, evidence-backed confidence scoring
 * Explainable diagnostic results
 
 ### Backend
 
 * FastAPI REST API
-* Diagnostic orchestration
-* Result retrieval
+* JWT authentication and authorization
+* Diagnostic job lifecycle management
+* Diagnostic orchestration (triggers the Diagnostics Engine)
 * PostgreSQL persistence
-* WebSocket support for real-time updates
+* WebSocket support for real-time job-status updates
+* Human-in-the-loop approval gate for remediation actions
 
 ### Frontend
 
 * React-based operator dashboard
 * Diagnostic execution interface
+* Live job status via WebSocket
 * Evidence visualization
 * Root-cause hypothesis presentation
 * Confidence and recommendation display
@@ -390,11 +407,11 @@ The diagnostic engine is designed to be modular, allowing additional probes to b
 
 ---
 
-# 9. Technology Stack
+## 9. Technology Stack
 
 | Layer                   | Technology        |
 | ----------------------- | ----------------- |
-| Frontend                | React             |
+| Frontend                | React (Vite)       |
 | Backend / API           | FastAPI           |
 | Diagnostics Engine      | Python, `asyncio` |
 | AI Reasoning            | LangGraph         |
@@ -406,7 +423,7 @@ The diagnostic engine is designed to be modular, allowing additional probes to b
 
 ---
 
-# 10. Repository Structure
+## 10. Repository Structure
 
 ```text
 InfraPilot/
@@ -421,7 +438,8 @@ InfraPilot/
 │   │   │       ├── system_agent.py
 │   │   │       ├── application_agent.py
 │   │   │       ├── evidence_agent.py
-│   │   │       └── supervisor_agent.py
+│   │   │       ├── supervisor_agent.py
+│   │   │       └── final_diagnosis_agent.py
 │   │   │
 │   │   ├── core/
 │   │   │   └── config.py
@@ -499,7 +517,7 @@ InfraPilot/
 
 ---
 
-# 11. Development Status
+## 11. Development Status
 
 | Component                      | Status             |
 | ------------------------------ | -----------------  |
@@ -509,18 +527,21 @@ InfraPilot/
 | Redis Streams Integration      | ✅ Implemented     |
 | LangGraph Multi-Agent Workflow | ✅ Implemented     |
 | Evidence Correlation           | ✅ Implemented     |
+| Corroboration-Based Confidence | ✅ Implemented     |
 | FastAPI Backend                | ✅ Implemented     |
-| PostgreSQL Persistence         | 🚧 In Development  |
-| React Dashboard                | 🚧 In Development  |
-| WebSocket Real-Time Updates    | 🚧 In Development  |
-| Human-in-the-Loop Remediation  | 🚧 In Development  |
-| Cloud LLM Integration          | 🚧 In Development  |
+| PostgreSQL Persistence         | ✅ Implemented     |
+| WebSocket Real-Time Updates    | ✅ Implemented     |
+| Human-in-the-Loop Remediation  | ✅ Implemented (approval gate) |
+| React Dashboard                | ✅ Implemented  |
+| Cloud LLM Integration          | ✅ Implemented  |
+
+See each component's README for its own detailed implementation checklist.
 
 ---
 
-# 12. Quick Start
+## 12. Quick Start
 
-## Prerequisites
+### Prerequisites
 
 Make sure the following are installed:
 
@@ -533,15 +554,15 @@ Make sure the following are installed:
 
 ---
 
-## 12.1 Start Redis
+### 12.1 Start Redis and Postgres
 
 ```bash
-docker compose up -d redis
+docker compose up -d redis postgres
 ```
 
 ---
 
-## 12.2 Setup the Diagnostics Engine
+### 12.2 Setup the Diagnostics Engine
 
 ```bash
 cd diagnostics-engine
@@ -569,21 +590,25 @@ pip install -r requirements.txt
 
 ---
 
-## 12.3 Run Diagnostics
+### 12.3 Start the Backend Orchestration API
 
 ```bash
-python -m src.main --target example.com --publish
+cd ../backend-orchestration
+pip install -r requirements.txt
+
+export DATABASE_URL=postgresql+psycopg2://infrapilot:infrapilot@localhost:5432/infrapilot
+export JWT_SECRET_KEY=dev-secret
+export DIAGNOSTICS_ENGINE_DIR=../diagnostics-engine
+export DIAGNOSTICS_ENGINE_PYTHON=python3
+
+uvicorn src.main:app --reload
 ```
 
-Windows:
-
-```bash
-py -m src.main --target example.com --publish
-```
+API docs: `http://localhost:8000/docs`
 
 ---
 
-## 12.4 Start the AI Reasoning Consumer
+### 12.4 Start the AI Reasoning Consumer
 
 ```bash
 cd ../ai-reasoning
@@ -597,19 +622,41 @@ The consumer reads structured diagnostic evidence from Redis Streams and passes 
 
 ---
 
-## 12.5 Run Tests
+### 12.5 Start the Frontend
+
+```bash
+cd ../frontend
+npm install
+npm run dev
+```
+
+---
+
+### 12.6 Run Tests
 
 ```bash
 cd ../diagnostics-engine
+pytest tests/ -v
 
+cd ../backend-orchestration
 pytest tests/ -v
 ```
 
 ---
 
-# 13. API
+### 12.7 Or, run everything with Docker Compose
 
-The backend exposes REST APIs for authentication, diagnosis execution, and diagnostic result retrieval.
+```bash
+docker compose up --build
+```
+
+This starts Redis, PostgreSQL, and the backend together. The `ai-reasoning` consumer currently still runs separately (it isn't containerized yet — see `ai-reasoning/README.md`).
+
+---
+
+## 13. API
+
+The backend exposes REST APIs for authentication, target management, diagnosis job execution, diagnostic result retrieval, and remediation approvals.
 
 Interactive API documentation is available through FastAPI:
 
@@ -623,23 +670,23 @@ and:
 http://localhost:8000/redoc
 ```
 
-The API layer is responsible for communicating with the diagnostic and reasoning services while keeping the frontend independent from internal service implementations.
+The API layer is responsible for communicating with the diagnostic and reasoning services while keeping the frontend independent from internal service implementations. See `backend-orchestration/README.md` for router details, the job lifecycle, and a note on how to authenticate through Swagger.
 
 ---
 
-# 14. Database
+## 14. Database
 
 PostgreSQL is used for persistent application and diagnostic data.
 
 The database is responsible for maintaining information such as:
 
 * Users
+* Targets
 * Diagnostic jobs
-* Diagnostic results
 * Evidence
-* Diagnostic hypotheses
-* Recommendations
+* Diagnostic hypotheses (and the hypothesis–evidence links that support them)
 * Job recommendations
+* Approval decisions
 * Historical diagnostic information
 
 Redis is used for **transient event communication**, while PostgreSQL is used for **persistent application data and audit/history**.
@@ -648,7 +695,7 @@ This separation prevents the messaging layer from becoming the primary persisten
 
 ---
 
-# 15. Explainability
+## 15. Explainability
 
 A core objective of InfraPilot is to avoid producing unexplained AI conclusions.
 
@@ -698,7 +745,8 @@ or HTTPS service may be unreachable
         ↓
 
 Confidence:
-High
+High — multiple independent probes corroborate
+the same root cause
 
         ↓
 
@@ -711,24 +759,23 @@ This allows an operator to understand **why** a diagnosis was produced rather th
 
 ---
 
-# 16. Planned AI Capabilities
+## 16. Planned AI Capabilities
 
 Future versions of InfraPilot will extend the reasoning layer with:
 
 * Cloud LLM integration
 * Advanced root-cause analysis
 * Multiple competing diagnostic hypotheses
-* Improved confidence estimation
+* Improved confidence calibration
 * Explainable evidence graphs
 * Operator learning mode
 * Interactive diagnostic assistance
 * Context-aware remediation recommendations
-* Human approval workflows
-* Automated remediation with explicit operator authorization
+* Automated remediation with explicit operator authorization (building on the existing approval gate)
 
 ---
 
-# 17. Future Enhancements
+## 17. Future Enhancements
 
 ### Diagnostic Expansion
 
@@ -747,6 +794,7 @@ Future versions of InfraPilot will extend the reasoning layer with:
 * Retrieval-augmented diagnosis
 * LLM-assisted reasoning
 * Continuous evaluation of diagnostic accuracy
+* Semantic (non-probe-name) root-cause grouping
 
 ### Platform
 
@@ -756,6 +804,8 @@ Future versions of InfraPilot will extend the reasoning layer with:
 * Role-based operator access
 * Scalable distributed workers
 * Advanced WebSocket event streaming
+* Alembic-based schema migrations (replacing `create_all()`)
+* WebSocket authentication
 
 ### Evaluation
 
@@ -771,7 +821,7 @@ The system can be evaluated using:
 
 ---
 
-# 18. Project Scope
+## 18. Project Scope
 
 InfraPilot is **not intended to replace enterprise Network Operations Centers (NOCs)**.
 
@@ -790,7 +840,7 @@ The primary objective is to demonstrate how **structured infrastructure evidence
 
 ---
 
-# 19. Design Principles
+## 19. Design Principles
 
 InfraPilot follows several core principles:
 
@@ -820,7 +870,7 @@ The diagnostic pipeline should produce deterministic and testable results wherev
 
 ---
 
-# 20. Documentation
+## 20. Documentation
 
 Detailed implementation information is available in the individual module documentation:
 
@@ -840,6 +890,7 @@ Module-specific documentation is also available in:
 ai-reasoning/README.md
 backend-orchestration/README.md
 diagnostics-engine/README.md
+frontend/README.md
 ```
 
 ---
