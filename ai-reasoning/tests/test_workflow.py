@@ -7,6 +7,7 @@ node logic can be verified in isolation.
 
 from __future__ import annotations
 
+from src.graph.nodes.final_diagnosis_agent import _confidence
 from src.graph.workflow import run_workflow
 
 JOB_ID = "4dcfc8cc-299d-4d7e-ad15-e53e97b6bb94"
@@ -61,7 +62,9 @@ EVIDENCE = [
 ]
 
 
-def test_workflow_produces_diagnosis_and_llm_input():
+def test_workflow_produces_diagnosis_and_llm_input(monkeypatch):
+    monkeypatch.setattr("src.graph.nodes.final_diagnosis_agent._llm_client.diagnose", lambda *args, **kwargs: None)
+
     final_state = run_workflow(job_id=JOB_ID, target=TARGET, evidence=EVIDENCE)
 
     assert final_state["required_agents"] == ["application", "network", "system"]
@@ -111,3 +114,46 @@ def test_evidence_agent_drops_findings_without_matching_evidence():
     result = evidence_agent.run(state)
     assert len(result["validated_findings"]) == 1
     assert result["validated_findings"][0]["evidence_id"] == "ev-dns"
+
+
+def test_confidence_single_corroborating_finding_matches_own_confidence():
+    root = {"probe": "ping"}
+    findings = [{"probe": "ping", "severity": "high", "confidence": 60}]
+
+    assert _confidence(root, findings) == 0.6
+
+
+def test_confidence_tiktok_example_uses_noisy_or_corroboration():
+    root = {"probe": "ping"}
+    findings = [
+        {"probe": "ping", "severity": "high", "confidence": 60},
+        {"probe": "port", "severity": "high", "confidence": 30},
+        {"probe": "service", "severity": "high", "confidence": 30},
+        {"probe": "http", "severity": "medium", "confidence": 30},
+        {"probe": "ssl", "severity": "medium", "confidence": 30},
+    ]
+
+    assert _confidence(root, findings) == 0.9
+
+
+def test_confidence_ignores_healthy_findings_when_computing_root_cause():
+    root = {"probe": "ping"}
+    findings = [
+        {"probe": "cpu", "severity": "low", "confidence": 100},
+        {"probe": "disk", "severity": "low", "confidence": 100},
+        {"probe": "dns", "severity": "low", "confidence": 85},
+        {"probe": "ping", "severity": "high", "confidence": 60},
+        {"probe": "port", "severity": "high", "confidence": 30},
+        {"probe": "service", "severity": "high", "confidence": 30},
+        {"probe": "http", "severity": "medium", "confidence": 30},
+        {"probe": "ssl", "severity": "medium", "confidence": 30},
+    ]
+
+    assert _confidence(root, findings) == 0.9
+
+
+def test_confidence_returns_zero_when_no_corroborating_findings_exist():
+    root = {"probe": "ping"}
+    findings = [{"probe": "cpu", "severity": "low", "confidence": 100}]
+
+    assert _confidence(root, findings) == 0.0

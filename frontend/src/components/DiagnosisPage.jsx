@@ -227,6 +227,8 @@ export default function DiagnosisPage({ isAdmin, initialJobId, startNew = false,
 
   // ---------------------------------------------------------------------
 
+  const corroboratingFindingCount = job?.evidence?.filter((e) => e.status && e.status !== "ok").length ?? 0;
+
   if (loading && !job) {
     return (
       <div className="page-content">
@@ -322,7 +324,11 @@ export default function DiagnosisPage({ isAdmin, initialJobId, startNew = false,
           type="confidence"
           title="Diagnosis Confidence"
           value={formatFraction(job.confidence)}
-          subtitle="Aggregate confidence"
+          subtitle={
+            job.confidence != null
+              ? `${corroboratingFindingCount} corroborating findings`
+              : "Corroborated confidence"
+          }
           variant="purple"
         />
         <StatCard
@@ -369,7 +375,12 @@ export default function DiagnosisPage({ isAdmin, initialJobId, startNew = false,
                   </div>
                   <div>
                     <strong>{job.rootCause}</strong>
-                    <p>Confidence: {formatFraction(job.confidence)}</p>
+                    <p>
+                      Confidence: {formatFraction(job.confidence)}
+                      {corroboratingFindingCount > 0 && (
+                        <> · corroborated by {corroboratingFindingCount} non-OK findings</>
+                      )}
+                    </p>
                   </div>
                 </div>
               )}
@@ -388,10 +399,10 @@ export default function DiagnosisPage({ isAdmin, initialJobId, startNew = false,
                   {job.evidence.map((e) => (
                     <div className={`evidence-row status-${e.status || "unknown"}`} key={e.id}>
                       <span className="evidence-probe">{e.probeType}</span>
-                      <span>{e.result || "—"}</span>
-                      <span className="status-badge">{e.status || "—"}</span>
+                      <span>{e.result || "-"}</span>
+                      <span className="status-badge">{e.status || "-"}</span>
                       <span>{formatPercent0to100(e.confidence)}</span>
-                      <span>{e.latencyMs != null ? `${Math.round(e.latencyMs)}ms` : "—"}</span>
+                      <span>{e.latencyMs != null ? `${Math.round(e.latencyMs)}ms` : "-"}</span>
                     </div>
                   ))}
                 </div>
@@ -412,7 +423,7 @@ export default function DiagnosisPage({ isAdmin, initialJobId, startNew = false,
                 >
                   <div>
                     <strong style={{ color: "#172033" }}>
-                      #{h.rank} {h.title} — {formatFraction(h.confidence)}
+                      #{h.rank} {h.title} - {formatFraction(h.confidence)}
                     </strong>
                     <p>{h.explanation}</p>
                   </div>
@@ -424,7 +435,7 @@ export default function DiagnosisPage({ isAdmin, initialJobId, startNew = false,
 
         <div>
           <div className="side-card">
-            <h3>Diagnosis Timeline</h3>
+            <h3>Diagnosis Progress</h3>
             <DiagnosisTimeline events={timeline} />
           </div>
 

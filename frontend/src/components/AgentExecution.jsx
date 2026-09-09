@@ -66,7 +66,7 @@ export default function AgentExecution({ agents }) {
               </div>
 
               <div>
-                <span>Duration</span>
+                <span>Probes</span>
                 <strong>{agent.duration}</strong>
               </div>
 

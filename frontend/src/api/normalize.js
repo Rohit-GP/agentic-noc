@@ -51,13 +51,13 @@ export function formatTime(iso) {
 
 // aggregate_confidence / hypothesis_confidence are 0-1 fractions.
 export function formatFraction(value) {
-  if (value == null) return "—";
+  if (value == null) return "-";
   return `${Math.round(value * 100)}%`;
 }
 
 // evidence_confidence is already 0-100.
 export function formatPercent0to100(value) {
-  if (value == null) return "—";
+  if (value == null) return "-";
   return `${Math.round(value)}%`;
 }
 
@@ -125,6 +125,54 @@ const GROUP_LABELS = {
 
 const BAD_STATUSES = new Set(["failed", "error"]);
 
+function summarizeProbeGroup(type, items, status) {
+  const firstResult = items.find((item) => item.result)?.result || "";
+
+  if (type === "network") {
+    if (status === "OK") {
+      return firstResult && /reachable|healthy|ok/i.test(firstResult)
+        ? "Network connectivity is OK."
+        : "Network connectivity is healthy.";
+    }
+
+    if (status === "Degraded") {
+      return "Network connectivity is degraded.";
+    }
+
+    return firstResult && /unreachable|failed|timeout/i.test(firstResult)
+      ? "Host unreachable."
+      : "Network connectivity is unavailable.";
+  }
+
+  if (type === "system") {
+    if (status === "OK") {
+      return "System resources are healthy.";
+    }
+
+    if (status === "Degraded") {
+      return "System resources are degraded.";
+    }
+
+    return "System resources are experiencing issues.";
+  }
+
+  if (type === "application") {
+    if (status === "OK") {
+      return "Application is reachable and responding normally.";
+    }
+
+    if (status === "Degraded") {
+      return "Application reachable but experiencing slow response.";
+    }
+
+    return firstResult && /unreachable|failed|error/i.test(firstResult)
+      ? "Application is unreachable."
+      : "Application is experiencing issues.";
+  }
+
+  return firstResult || "Probe group completed.";
+}
+
 // Derived, clearly-labeled stand-in for the "agent execution" rows the UI
 // was originally designed around - grouped from real evidence, not
 // fabricated per-agent state the backend doesn't track.
@@ -144,7 +192,7 @@ export function buildProbeGroups(evidenceList = []) {
       name: GROUP_LABELS[type] || "Probes",
       type,
       status,
-      description: items.map((i) => `${i.probeType}: ${i.result}`).join(" · "),
+      description: summarizeProbeGroup(type, items, status),
       started: items[0]?.timestamp ? formatTime(items[0].timestamp) : "",
       duration: `${items.length} probe${items.length === 1 ? "" : "s"}`,
     };
@@ -161,10 +209,10 @@ export function buildTimeline(job) {
     : { key: "COMPLETED", title: "Diagnosis Completed" };
 
   const steps = [
-    { key: "QUEUED", title: "Diagnosis Queued", time: formatDateTime(job.createdAt) },
-    { key: "RUNNING", title: "Probes Running", time: "" },
-    { key: "AWAITING_DIAGNOSIS", title: "Awaiting AI Reasoning", time: "" },
-    { key: finalStep.key, title: finalStep.title, time: "" },
+    { key: "QUEUED", title: "Diagnosis Queued"},
+    { key: "RUNNING", title: "Probe Execution" },
+    { key: "AWAITING_DIAGNOSIS", title: "AI Reasoning"},
+    { key: finalStep.key, title: finalStep.title},
   ];
 
   const order = ["QUEUED", "RUNNING", "AWAITING_DIAGNOSIS", finalStep.key];

@@ -65,14 +65,53 @@ def _rank(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
     )
 
 
-def _confidence(root: dict[str, Any], all_findings: list[dict[str, Any]]) -> float:
-    """Root-cause confidence: how much of the total evidence "weight" points
-    at the root candidate, scaled by how confident we are in that evidence.
+def _corroborating_probes(root: dict[str, Any]) -> set[str]:
+    """Return the probe set that can corroborate a given root cause.
 
-    A single clear problem among mostly-healthy findings scores high; a
-    problem that's one of several competing issues (or backed by low-
-    confidence evidence) scores lower - reflecting genuine ambiguity rather
-    than false precision.
+    The current system has a few common failure patterns where multiple
+    probes are expected to fail together when one underlying condition
+    exists (for example, a host that is unreachable will usually break
+    ping, port, service, http, and ssl checks). Any probes not in the
+    corroborating set are treated as independent findings, not as
+    evidence that weakens this root cause.
+    """
+    root_probe = root.get("probe")
+    if root_probe in {"ping", "port", "service", "http", "ssl"}:
+        return {"ping", "port", "service", "http", "ssl"}
+    return {root_probe} if root_probe else set()
+
+
+def _confidence(root: dict[str, Any], all_findings: list[dict[str, Any]]) -> float:
+    """Aggregate confidence for a root cause using a noisy-OR corroboration model.
+
+    aggregate_confidence represents the probability that this root cause is
+    correct, given that independent probes corroborate it. It is NOT a share
+    of total system severity, and healthy/ok findings are excluded from the
+    denominator entirely.
+    """
+    corroborating_findings = [
+        f
+        for f in all_findings
+        if f.get("probe") in _corroborating_probes(root) and f.get("severity") != "low"
+    ]
+
+    if not corroborating_findings:
+        return 0.0
+
+    product_term = 1.0
+    for finding in corroborating_findings:
+        confidence = max(0.0, min(1.0, finding.get("confidence", 0) / 100))
+        product_term *= 1 - confidence
+
+    return round(1 - product_term, 2)
+
+
+def _legacy_confidence(root: dict[str, Any], all_findings: list[dict[str, Any]]) -> float:
+    """Backward-compatible hypothesis confidence used only for ranked hypotheses.
+
+    This preserves the previous severity-dominance calculation for
+    per-hypothesis display while the top-level aggregate confidence uses the
+    new corroboration model.
     """
     total_weight = sum(SEVERITY_WEIGHT.get(f["severity"], 0) for f in all_findings)
     if total_weight == 0:
@@ -124,7 +163,7 @@ def _deterministic_diagnosis(validated_findings: list[dict[str, Any]]) -> dict[s
                 "finding": f["finding"],
                 "severity": f["severity"],
                 "confidence": f.get("confidence", 0),      # raw evidence confidence (0-100)
-                "hypothesis_confidence": _confidence(f, validated_findings),  # 0-1
+                "hypothesis_confidence": _legacy_confidence(f, validated_findings),  # 0-1
                 "explanation": (
                     f"The {f['agent']} agent's {f['probe']} probe reported: {f['finding']} "
                     f"(severity={f['severity']}, evidence confidence={f.get('confidence', 0)}%)."
