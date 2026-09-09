@@ -1298,6 +1298,25 @@ button {
   cursor: pointer;
 }
 
+.header-logout-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #ffd4d4;
+  border-radius: 7px;
+  background: #fff;
+  color: #dc2626;
+  cursor: pointer;
+}
+
+.header-logout-button:hover,
+.header-logout-button:focus-visible {
+  background: #fff5f5;
+  outline: none;
+}
+
 /* =========================
    SETTINGS
 ========================= */

@@ -33,8 +33,7 @@ function App() {
     getMe()
       .then(setUser)
       .catch(() => {
-        clearToken();
-        setAuthed(false);
+        handleLogout();
       })
       .finally(() => setCheckingSession(false));
   }, [authed]);
@@ -48,20 +47,33 @@ function App() {
     }
   }, [path, user]);
 
-  function handleLogin() {
-    setAuthed(true);
-    setCheckingSession(true);
+  function replaceRoute(nextPath) {
+    const normalized = normalizePath(nextPath);
+    window.history.replaceState({}, "", normalized);
+    setPath(normalized);
   }
 
+  // The one logout path for Settings, the header, and expired sessions.
   function handleLogout(message = "") {
     // The API revokes the JWT server-side; clearing immediately also makes
     // logout reliable if the backend is temporarily unreachable.
     logout().catch(() => {});
     clearToken();
+    localStorage.removeItem("redirectAfterLogin");
     setUser(null);
     setAuthed(false);
     setCheckingSession(false);
     setLoginMessage(message);
+    replaceRoute("/login");
+  }
+
+  function handleLogin() {
+    // A fresh session always starts at Home, never at the page a previous
+    // user happened to be viewing when they logged out.
+    localStorage.removeItem("redirectAfterLogin");
+    replaceRoute("/");
+    setAuthed(true);
+    setCheckingSession(true);
   }
 
   // A 401 from any API call (expired/invalid token) bounces back to login.

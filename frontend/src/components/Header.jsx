@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ChevronDown } from "lucide-react";
+import { ArrowLeft, ChevronDown, LogOut } from "lucide-react";
 import { API_URL } from "../api/api";
 
 const HEALTH_POLL_MS = 15000;
@@ -81,6 +81,10 @@ export default function Header({ onLogout, onGoHome, user, title = "Diagnoses" }
             </div>
           )}
         </div>
+
+        <button className="header-logout-button" type="button" onClick={onLogout} aria-label="Log out" title="Log out">
+          <LogOut size={17} />
+        </button>
 
       </div>
 
