@@ -21,8 +21,19 @@ from src.core.confidence import calculate_confidence
 
 
 def run(config: ProbeConfig, job_id: str) -> Evidence:
-    target = config.http_url or f"https://{config.target}"
+    if not config.http_url:
+        return Evidence(
+            probe_type=ProbeType.HTTP,
+            target=f"https://{config.target}",
+            status=ProbeStatus.DEGRADED,
+            latency_ms=None,
+            raw={"configured": False, "reason": "http_url not set"},
+            job_id=job_id,
+            confidence=calculate_confidence(status=ProbeStatus.DEGRADED),
+            message="HTTP probe skipped because no http_url was configured.",
+        )
 
+    target = config.http_url
     start = time.perf_counter()
 
     try:

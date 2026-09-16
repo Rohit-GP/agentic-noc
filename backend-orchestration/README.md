@@ -4,7 +4,7 @@ The **Backend Orchestration** service is the coordination layer of **InfraPilot*
 
 It does **not** run probes and it does **not** reason about evidence — it triggers the Diagnostics Engine, waits for the AI Reasoning Layer to write results back to PostgreSQL, and exposes everything to the frontend through a consistent API.
 
-**Status:** implemented and tested end-to-end against a live PostgreSQL + Redis + diagnostics-engine + ai-reasoning stack. See [`docs/backend.md`](../docs/backend.md) for the full request flow and API reference.
+**Status:** implemented and tested end-to-end against a live PostgreSQL + Redis + diagnostics-engine + ai-reasoning stack, including every endpoint listed in Swagger (`/docs`). See [`docs/backend.md`](../docs/backend.md) for the full request flow and API reference.
 
 ## Role in the InfraPilot Architecture
 
@@ -92,7 +92,8 @@ src/
 │   ├── auth.py
 │   ├── targets.py
 │   ├── diagnosis_jobs.py
-│   └── approvals.py
+│   ├── approvals.py
+│   └── users.py
 │
 ├── websocket/
 │   └── job_status.py       # /ws/jobs/{job_id}
@@ -128,10 +129,11 @@ http://localhost:8000/redoc     # ReDoc
 
 Routers:
 
-* **`auth`** — registration, login, token issuance
+* **`auth`** — registration, login, logout, token issuance, current-user profile
 * **`targets`** — create/list/manage diagnostic targets
-* **`diagnosis_jobs`** — start jobs, fetch job status, fetch full diagnosis results (evidence, hypotheses, recommendations, timeline)
+* **`diagnosis_jobs`** — start jobs, fetch job status, fetch full diagnosis results (evidence, hypotheses, recommendations, timeline), list a specific user's jobs
 * **`approvals`** — the human-in-the-loop gate for remediation actions
+* **`users`** — update your own profile, and (admin-only) list all users and change a user's role
 
 > Swagger's built-in **Authorize** button won't authenticate directly, because `/api/auth/login` takes a JSON body (to match the frontend's contract) rather than the OAuth2 form-encoded body that FastAPI's `OAuth2PasswordBearer` expects. Use **Try it out** on `/api/auth/login`, copy the returned token, and paste it into **Authorize** manually.
 
@@ -169,7 +171,7 @@ From the repo root:
 docker compose up --build
 ```
 
-This starts Redis, Postgres, and this backend (which bundles the diagnostics engine's dependencies into its own image so the subprocess invocation works inside the container — see `Dockerfile`). The `ai-reasoning` consumer still runs separately (`python -m src.main` in that directory), since it isn't containerized yet.
+This starts Redis, Postgres, the backend, and the AI reasoning service together (the backend bundles the diagnostics engine dependencies into its image so the subprocess invocation still works inside the container — see `Dockerfile`). Local development may still run the AI reasoning consumer separately when needed, but the Compose stack already includes the service.
 
 ## Environment Variables
 
@@ -199,7 +201,7 @@ See `.env.example` at the repo root for a full template.
 * [x] REST API (`auth`, `targets`, `diagnosis_jobs`, `approvals`)
 * [x] WebSocket real-time job-status updates
 * [x] Human-in-the-loop approval gate
-* [x] Alembic migrations (currently `create_all()`)
+* [ ] Alembic migrations (currently `create_all()`)
 * [ ] WebSocket authentication
 
 ## Responsibility Boundaries

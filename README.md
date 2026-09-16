@@ -310,7 +310,7 @@ The system focuses on:
 6. Assigning evidence-based confidence.
 7. Producing an explainable final result.
 
-Cloud LLM integration can be added as an additional reasoning capability without changing the overall evidence pipeline.
+Cloud LLM integration is an optional enhancement layer that can refine the final diagnosis without replacing the deterministic evidence pipeline. When no API key is configured, the system gracefully falls back to the standard evidence-backed reasoning path.
 
 ### Confidence Model
 
@@ -650,7 +650,7 @@ pytest tests/ -v
 docker compose up --build
 ```
 
-This starts Redis, PostgreSQL, and the backend together. The `ai-reasoning` consumer currently still runs separately (it isn't containerized yet — see `ai-reasoning/README.md`).
+This starts Redis, PostgreSQL, the backend, and the AI reasoning service together. Local development can still run the consumer separately when needed, but the Compose stack already includes the service and its dependencies.
 
 ---
 
@@ -759,11 +759,11 @@ This allows an operator to understand **why** a diagnosis was produced rather th
 
 ---
 
-## 16. Planned AI Capabilities
+## 16. AI Capabilities
 
-Future versions of InfraPilot will extend the reasoning layer with:
+InfraPilot extends the reasoning layer with:
 
-* Cloud LLM integration
+* Optional Cloud LLM enhancement for natural-language synthesis and explanation
 * Advanced root-cause analysis
 * Multiple competing diagnostic hypotheses
 * Improved confidence calibration

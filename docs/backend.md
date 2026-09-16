@@ -5,8 +5,8 @@ full lifecycle of a diagnosis job, how it fits together with
 `diagnostics-engine` and `ai-reasoning`, and every API endpoint it exposes.
 
 Everything described here was verified by actually running the stack
-(Postgres + Redis + all three services) and exercising it with `curl`, not
-just written from the diagram.
+(Postgres + Redis + all three services) and exercising it with `curl` and
+the live Swagger UI (`/docs`), not just written from the diagram.
 
 ---
 
@@ -21,8 +21,8 @@ just written from the diagram.
 │ JWT auth               │──▶  │ dns, port, http, ssl, │──▶   │ from Redis Streams    │
 │ Job lifecycle           │  invokes as  │ cpu, memory,    │  publishes   │ Multi-agent           │
 │ Approval safety gate     │  subprocess  │ disk, service)   │  evidence to │ reasoning (network/    │
-│ WebSocket status push     │             │                 │  Redis       │ system/application/    │
-│                            │             │                 │              │ evidence/final-diag)   │
+│ User management            │             │                 │  Redis       │ system/application/    │
+│ WebSocket status push       │             │                 │              │ evidence/final-diag)   │
 └──────────┬───────────────┘             └─────────────────┘              └──────────┬─────────────┘
            │                                                                          │
            │  writes: users, targets,                             writes: hypotheses,│
@@ -50,7 +50,9 @@ itself.
 
 A user registers and logs in. The backend hashes passwords with bcrypt and
 issues a JWT (`POST /api/auth/register`, `POST /api/auth/login`). Every
-other endpoint requires `Authorization: Bearer <token>`.
+other endpoint requires `Authorization: Bearer <token>`. `POST
+/api/auth/logout` and `GET /api/auth/me` round out session handling - see
+§3 for what logout actually does given JWTs are stateless.
 
 ### Step 2 — Register a Target
 
@@ -126,6 +128,13 @@ diagram's `User.makeApprovalDecision()`. Nothing in this codebase actually
 *executes* remediation - recording the decision is the full scope of the
 safety gate at this stage.
 
+### Step 7 — Ongoing user/account management
+
+Independently of any single job, a logged-in user can update their own
+profile (`PATCH /api/users/me`), and an admin can list every registered
+user (`GET /api/users`) and promote/demote a user's role (`PATCH
+/api/users/{user_id}/role`). See §4's **Users** section.
+
 ### Job status state machine
 
 ```
@@ -160,9 +169,20 @@ Authorization: Bearer <token>  on every subsequent request
 ```
 
 Two roles:
-- **USER** — can create targets, create/view their own diagnosis jobs.
+- **USER** — can create targets, create/view their own diagnosis jobs,
+  and update their own profile.
 - **ADMIN** — everything a USER can do, plus sees *all* jobs (not just
-  their own) and is the only role that can post approval decisions.
+  their own), can view any specific user's job history, is the only role
+  that can post approval decisions, and is the only role that can list
+  all users or change a user's role.
+
+**Logout:** since JWTs are stateless and self-verifying, `POST
+/api/auth/logout` does not maintain a server-side blocklist in the
+current implementation - it's a client-side convention endpoint (the
+client discards its stored token after calling it). The token itself
+remains technically valid until it expires. A production hardening pass
+would add a revocation list (e.g. in Redis, keyed by token `jti`) if
+true server-side invalidation is required.
 
 ---
 
@@ -178,21 +198,23 @@ and `/redoc`.
 | POST | `/api/auth/register` | none | Create a user. Body: `{name, email, password, role?}`. `role` defaults to `USER`. |
 | POST | `/api/auth/login` | none | Body: `{email, password}` → `{access_token, token_type}`. |
 | GET | `/api/auth/me` | any | Returns the current user's profile. |
+| POST | `/api/auth/logout` | any | Client-side session end (see §3 for what this does and doesn't do). |
 
 ### Targets
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| POST | `/api/targets` | any | Body: `{name, identifier, type}`. `type` ∈ `SERVER \| APPLICATION \| NETWORK`. |
 | GET | `/api/targets` | any | List all targets. |
+| POST | `/api/targets` | any | Body: `{name, identifier, type}`. `type` ∈ `SERVER \| APPLICATION \| NETWORK`. |
 | GET | `/api/targets/{target_id}` | any | Get one target. |
 
 ### Diagnosis Jobs
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| POST | `/api/diagnosis-jobs` | any | Body: `{target_id, probes?, ports?, http_url?}`. Returns **202** immediately with `status=QUEUED`; probes run in the background. |
 | GET | `/api/diagnosis-jobs` | any | List jobs. Regular users see only their own; admins see all. |
+| POST | `/api/diagnosis-jobs` | any | Body: `{target_id, probes?, ports?, http_url?}`. Returns **202** immediately with `status=QUEUED`; probes run in the background. |
+| GET | `/api/diagnosis-jobs/user/{user_id}` | ADMIN | List all diagnosis jobs created by a specific user. Non-admins get `403`; a regular user should use `GET /api/diagnosis-jobs` for their own jobs instead. |
 | GET | `/api/diagnosis-jobs/{job_id}` | any | Full job detail: status, root cause, confidence, recommendations, evidence, and ranked hypotheses (with their supporting evidence links). |
 | GET | `/api/diagnosis-jobs/{job_id}/evidence` | any | Just the evidence list for a job. |
 | GET | `/api/diagnosis-jobs/{job_id}/hypotheses` | any | Just the ranked hypotheses (each with `evidence_links`), sorted by `rank`. |
@@ -246,6 +268,20 @@ full default probe suite.
 Non-admins get `403 Forbidden` on both. Missing/invalid token gets `401
 Unauthorized`.
 
+### Users
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| PATCH | `/api/users/me` | any | Update the current user's own profile (e.g. `name`). Cannot change your own `role` through this endpoint. |
+| GET | `/api/users` | ADMIN | List every registered user. |
+| PATCH | `/api/users/{user_id}/role` | ADMIN | Body: `{role}`, `role` ∈ `USER \| ADMIN`. Promotes or demotes a user. |
+
+Non-admins get `403 Forbidden` on the two admin-only routes. This router
+is what makes an admin's elevated privileges (seeing all diagnosis jobs,
+approving remediation) something that can actually be granted after
+registration, rather than only set once at signup via the `role` field on
+`POST /api/auth/register`.
+
 ### WebSocket
 
 | Path | Description |
@@ -268,7 +304,7 @@ detail, not a new domain concept (see §5.1).
 
 | Table | Maps to diagram entity | Notes |
 |---|---|---|
-| `users` | `User` | `role` CHECK constrained to `USER`/`ADMIN` |
+| `users` | `User` | `role` CHECK constrained to `USER`/`ADMIN`; role changes after registration go through `PATCH /api/users/{user_id}/role` (admin-only) |
 | `targets` | `Target` | `identifier` is `UNIQUE` - same domain/IP can't be registered twice |
 | `diagnosis_jobs` | `DiagnosisJob` | `status` CHECK constrained; `recommendations` moved out (see §5.1) |
 | `evidence` | `Evidence` | `result_status` and `evidence_confidence` (0-100) CHECK constrained |
@@ -334,6 +370,7 @@ this column enforces the exact set the pipeline actually produces.
 | `Evidence.observedResult` | `observed_result` (the probe's human-readable message) | Matches the diagram field. An *additional* `raw_data` (JSONB) column was added beyond the diagram to preserve the probe's full structured output for debugging - never required by any endpoint. |
 | `DiagnosisJob.recommendations : String` | `job_recommendations` table (1:N) | 1NF fix - a JSON-encoded list in one column isn't an atomic value. See §5.1. Still just 7 logical entities on the class diagram. |
 | Behavior methods (`start()`, `addEvidence()`, `calculateAggregateConfidence()`, `approve()`, etc.) | Functions in `services/*.py` operating on the ORM model | Keeps persistence (models) and business logic (services) independently testable, standard FastAPI practice. |
+| No user-management behavior on the diagram | `users` router: `PATCH /api/users/me`, `GET /api/users`, `PATCH /api/users/{user_id}/role` | The class diagram models `User` as a data entity but doesn't capture that roles need to be manageable after registration - this router was added so an admin can be promoted/demoted and so admins have a way to audit the user list, without which the `ADMIN` role would only ever be set once at signup. |
 
 ---
 
@@ -350,3 +387,11 @@ this column enforces the exact set the pipeline actually produces.
   form-encoded body FastAPI's built-in Swagger "Authorize" button
   expects, so that button doesn't work out of the box in `/docs` - use
   "Try it out" on the login endpoint and paste the token in manually.
+- `POST /api/auth/logout` doesn't revoke the issued token server-side
+  (see §3) - it's a convention for clients to clear their stored token,
+  not a hard invalidation.
+- There's no endpoint to promote the *first* user to `ADMIN` other than
+  passing `role: "ADMIN"` directly on `POST /api/auth/register` - after
+  that, further role changes go through the admin-only `PATCH
+  /api/users/{user_id}/role`. Worth automating (e.g. via a seed script)
+  before any real deployment.

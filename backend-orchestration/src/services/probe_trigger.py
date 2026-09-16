@@ -57,8 +57,9 @@ def run_probes(
         cmd += ["--probes", ",".join(probes)]
     if ports:
         cmd += ["--ports", ",".join(str(p) for p in ports)]
-    if http_url:
-        cmd += ["--http-url", http_url]
+
+    effective_http_url = http_url if http_url is not None else f"https://{target_identifier}"
+    cmd += ["--http-url", effective_http_url]
 
     try:
         proc = subprocess.run(

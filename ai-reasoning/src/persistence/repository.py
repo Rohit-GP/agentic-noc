@@ -38,7 +38,7 @@ def save_diagnosis(session, final_state: GraphState) -> bool:
 
     try:
         session.execute(
-            update(diagnosis_jobs)
+             update(diagnosis_jobs)
             .where(diagnosis_jobs.c.job_id == job_id)
             .values(
                 status="COMPLETED",

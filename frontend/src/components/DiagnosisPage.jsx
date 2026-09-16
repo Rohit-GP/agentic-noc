@@ -262,7 +262,7 @@ export default function DiagnosisPage({ isAdmin, initialJobId, startNew = false,
         <div className="new-diagnosis-intro">
           <span className="eyebrow">Diagnostics</span>
           <h1>Start a new diagnosis</h1>
-          <p>Enter a hostname or IP address to collect evidence and generate a diagnosis.</p>
+          <p>Enter a hostname and generate a diagnosis.</p>
         </div>
         {renderNewDiagnosisPanel()}
       </div>
@@ -507,8 +507,8 @@ export default function DiagnosisPage({ isAdmin, initialJobId, startNew = false,
             type="text"
             value={targetIdentifier}
             onChange={(e) => setTargetIdentifier(e.target.value)}
-            placeholder="Enter hostname or IP address"
-            aria-label="Target hostname or IP address"
+            placeholder="Enter hostname"
+            aria-label="Target hostname"
           />
         </div>
         <button

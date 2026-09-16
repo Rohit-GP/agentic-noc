@@ -2,7 +2,7 @@
 
 The **AI Reasoning Layer** is the diagnostic reasoning component of **InfraPilot**. It consumes structured infrastructure evidence from Redis Streams, processes the evidence through specialized LangGraph agents, validates and correlates their findings, and produces an explainable, evidence-backed diagnostic result.
 
-The current reasoning pipeline is **deterministic and evidence-backed**. Cloud LLM integration is planned as a future phase to provide deeper natural-language reasoning and explanation.
+The current reasoning pipeline is **deterministic and evidence-backed**. Cloud LLM integration is implemented as an optional enhancement layer that can synthesize and explain the final diagnosis without replacing the evidence-driven workflow.
 
 The AI Reasoning Layer is responsible for **diagnostic analysis**, not job lifecycle management or database persistence.
 
@@ -49,7 +49,7 @@ Backend Orchestration (FastAPI)
               │
               ▼
         Cloud LLM
-       (future phase)
+   (optional enhancement)
               │
               ▼
    Explainable Diagnostic
@@ -229,13 +229,13 @@ The diagnosis confidence in this case is approximately **90%**.
 
 This corroboration model replaces an earlier severity-share formula and is more intuitive for operators: it measures how well-supported a conclusion is, rather than diluting confidence across every finding in the job.
 
-## Cloud LLM — Future Phase
+## Cloud LLM Enhancement Layer
 
-The Cloud LLM is the planned natural-language reasoning and explanation layer.
+The Cloud LLM is the optional natural-language reasoning and explanation layer.
 
-It will consume the structured validated findings produced by the deterministic reasoning pipeline rather than the complete raw diagnostic payload.
+It consumes the structured validated findings produced by the deterministic reasoning pipeline rather than the complete raw diagnostic payload, and it only runs when an API key is configured. If the API key is absent or a call fails, the deterministic diagnosis remains the source of truth and the job still reaches a completed state.
 
-Planned responsibilities include:
+Responsibilities include:
 
 * Correlating findings across infrastructure domains.
 * Comparing competing root-cause hypotheses.
@@ -243,7 +243,7 @@ Planned responsibilities include:
 * Providing evidence-grounded explanations.
 * Generating a human-readable diagnostic report.
 
-The Cloud LLM is **not a specialist infrastructure agent** and is not currently part of the deterministic diagnosis pipeline.
+The Cloud LLM is **not a specialist infrastructure agent** and is intentionally kept as a best-effort enhancement, not a required dependency of the deterministic diagnosis pipeline.
 
 ## Data Flow
 
@@ -283,7 +283,7 @@ Structured Diagnosis
         │
         ▼
     Cloud LLM
-  (future phase)
+ (optional enhancement)
         │
         ▼
 Explainable Diagnostic
@@ -296,7 +296,7 @@ This supports transparent and evidence-driven diagnosis.
 
 ## LLM Input
 
-The planned Cloud LLM input will be a compact representation of the validated findings rather than the complete raw diagnostic payload.
+The Cloud LLM input is a compact representation of the validated findings rather than the complete raw diagnostic payload, and the validation layer still enforces grounding before any result is accepted.
 
 Example:
 

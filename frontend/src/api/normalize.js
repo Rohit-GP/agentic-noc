@@ -103,7 +103,7 @@ const PROBE_CATEGORY = {
   DNS: "network",
   TCP_PORT: "network",
   PORT: "network",
-  SSL: "network",
+  SSL: "application",
   CPU: "system",
   MEMORY: "system",
   DISK: "system",
