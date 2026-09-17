@@ -8,7 +8,10 @@ venv/
 
 # Env / secrets
 .env
-*.env.local
+.env.*
+!.env.example
+
+# Keep local env templates tracked, but never commit real secrets
 
 # Java / Spring Boot
 target/

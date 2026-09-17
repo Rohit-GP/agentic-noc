@@ -17,9 +17,9 @@ services:
     image: postgres:16-alpine
     container_name: agentic-noc-postgres
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: gprport
-      POSTGRES_DB: infrapilot
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local-dev}
+      POSTGRES_DB: ${POSTGRES_DB:-infrapilot}
     ports:
       - "5432:5432"
     volumes:
@@ -38,9 +38,9 @@ services:
     environment:
       # Service names resolve over Docker's internal network; localhost
       # would point back to this backend container.
-      DATABASE_URL: postgresql+psycopg2://postgres:gprport@postgres:5432/infrapilot
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://postgres:change-me-local-dev@postgres:5432/infrapilot}
       REDIS_HOST: redis
-      JWT_SECRET_KEY: change-me-in-production
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-me-local-dev}
       DIAGNOSTICS_ENGINE_DIR: /diagnostics-engine
       DIAGNOSTICS_ENGINE_PYTHON: python3
       CORS_ORIGINS: http://localhost:5173,http://localhost:3000
@@ -62,7 +62,7 @@ services:
     container_name: agentic-noc-ai-reasoning
     environment:
       REDIS_HOST: redis
-      DATABASE_URL: postgresql+psycopg2://postgres:gprport@postgres:5432/infrapilot
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg2://postgres:change-me-local-dev@postgres:5432/infrapilot}
     depends_on:
       postgres:
         condition: service_healthy

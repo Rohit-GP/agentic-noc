@@ -11,10 +11,13 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from dotenv import load_dotenv
 
-load_dotenv()  # picks up a .env file in the working directory if present
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+for env_path in (PROJECT_ROOT / ".env", Path.cwd() / ".env"):
+    load_dotenv(env_path)
 
 
 @dataclass
@@ -61,8 +64,8 @@ class DatabaseConfig:
 
     database_url: str = os.getenv(
         "DATABASE_URL",
-        "postgresql+psycopg2://postgres:postgres@localhost:5432/infrapilot",
-    )  # generic placeholder default only - real credentials belong in .env
+        "postgresql+psycopg2://postgres:change-me-local-dev@localhost:5432/infrapilot",
+    )
 
 
 @dataclass

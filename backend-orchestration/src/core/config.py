@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from dotenv import load_dotenv
 
-load_dotenv()
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+for env_path in (PROJECT_ROOT / ".env", Path.cwd() / ".env"):
+    load_dotenv(env_path)
 
 
 @dataclass
@@ -20,11 +23,11 @@ class Settings:
     # --- Database ---
     database_url: str = os.getenv(
         "DATABASE_URL",
-        "postgresql+psycopg2://postgres:gprport@localhost:5432/infrapilot",
+        "postgresql+psycopg2://postgres:change-me-local-dev@localhost:5432/infrapilot",
     )
 
     # --- JWT auth ---
-    jwt_secret_key: str = os.getenv("JWT_SECRET_KEY", "dev-secret-change-me")
+    jwt_secret_key: str = os.getenv("JWT_SECRET_KEY", "replace-with-a-random-secret")
     jwt_algorithm: str = os.getenv("JWT_ALGORITHM", "HS256")
     jwt_expire_minutes: int = int(os.getenv("JWT_EXPIRE_MINUTES", "60"))
 
